@@ -32,6 +32,7 @@ _FIXTURES = Path(__file__).parent / "fixtures" / "smn_cap"
 _FEED_URL = "https://ssl.smn.gob.ar/CAP/AR.php"
 _DOCS_BASE = "https://ssl.smn.gob.ar/feeds/CAP/xml_generados/"
 _AR = timezone(timedelta(hours=-3))
+_HEAT_PATH = "www3.smn.gob.ar/feeds/CAP/oladecalor/87803_cap_es.xml"
 
 STORM_SEVERE = (
     "CAP_20261006090946_Tormenta_Llanura_alertas_alertas_1.xml"  # contains Rio Cuarto
@@ -448,6 +449,29 @@ class TestParseFeedItems:
         assert feed.guids == (_url(ZONDA),)
         assert feed.skipped == 1
 
+    @pytest.mark.parametrize("scheme", ["http", "https"])
+    def test_heatwave_documents_are_accepted_over_https(self, scheme: str):
+        feed = parse_feed_items(_rss(_url(ZONDA), f"{scheme}://{_HEAT_PATH}"), _FEED_URL)
+        assert feed.guids == (_url(ZONDA), f"https://{_HEAT_PATH}")
+        assert feed.skipped == 0
+
+    @pytest.mark.parametrize(
+        "foreign",
+        [
+            "http://www3.smn.gob.ar/other/x.xml",  # outside the CAP folder
+            "ftp://www3.smn.gob.ar/feeds/CAP/x.xml",
+            "http://www3.smn.gob.ar:8080/feeds/CAP/x.xml",
+            "http://user@www3.smn.gob.ar/feeds/CAP/x.xml",
+            "http://www3.smn.gob.ar.evil.example/feeds/CAP/x.xml",
+            "http://www3.smn.gob.ar/feeds/CAP/../../admin",
+            "http://www3.smn.gob.ar/feeds/CAP/%2e%2e/%2e%2e/admin",
+        ],
+    )
+    def test_other_urls_on_the_heatwave_host_are_skipped(self, foreign: str):
+        feed = parse_feed_items(_rss(_url(ZONDA), foreign), _FEED_URL)
+        assert feed.guids == (_url(ZONDA),)
+        assert feed.skipped == 1
+
     def test_item_without_url_is_skipped(self):
         xml = b"<rss><channel><item><title>x</title></item></channel></rss>"
         feed = parse_feed_items(xml, _FEED_URL)
@@ -488,6 +512,20 @@ class TestParseFeedItems:
 
 @pytest.mark.integration
 class TestGetSmnAlertas:
+    async def test_a_heatwave_item_does_not_hide_the_other_alerts(self, clock: _Clock):
+        heat_url = f"https://{_HEAT_PATH}"
+        with respx.mock(assert_all_called=False) as mock:
+            mock.get(_FEED_URL).mock(
+                return_value=httpx.Response(200, content=_rss(_url(STORM_SEVERE), f"http://{_HEAT_PATH}"))
+            )
+            _doc_route(mock, STORM_SEVERE)
+            heat = mock.get(heat_url).mock(return_value=httpx.Response(200, content=_load(ZONDA)))
+            result = await get_smn_alertas()
+
+        assert heat.call_count == 1
+        assert result.available is True
+        assert [a.tipo for a in result.alertas] == ["Tormentas", "Viento Zonda"]
+
     async def test_without_location_returns_every_active_alert(self, clock: _Clock):
         with respx.mock(assert_all_called=False) as mock:
             mock.get(_FEED_URL).mock(return_value=_feed_response(*ALL_DOCS))
