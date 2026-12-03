@@ -36,9 +36,13 @@ Design:
     a streamed byte cap per document, DTDs and non-UTF-8 (NUL-bearing) content are
     rejected before parsing, only same-origin guid URLs and the SMN heat wave documents
     (https) are fetched (no SSRF through a tampered feed) and the number of RSS items is bounded.
-  - When the RSS index downloads but is rejected, a warning records the HTTP status, the
-    content type and encoding, the Cloudflare cache status, the size and the first bytes.
-    CAP document bodies are never logged.
+  - The index URL sometimes answers an HTML page instead of the RSS, and the next request can
+    get the RSS (seen on 2026-12-03; a unique query string does not get around it). So an
+    index that downloads but is rejected is asked again after a short pause, up to
+    `_FEED_ATTEMPTS` requests per refresh; each rejection logs the HTTP status, the content
+    type and encoding, the Cloudflare cache status, the size and the first bytes. A feed
+    that never arrived (network, HTTP status, 429, byte cap) is not asked again. CAP
+    document bodies are never logged.
   - A refresh holds the single-flight lock, so downloading the CAP documents has a time
     budget; whatever finished is kept and the rest is retried on the next refresh.
   - The SMN answers 429 beyond "200 requests every 10 minutes for XML feeds" (seen on
@@ -81,6 +85,9 @@ _HEADERS: Final = {
     "Accept": "application/rss+xml, application/xml;q=0.9, text/xml;q=0.8",
 }
 
+# Requests for one read of the index while what arrives is not the feed, and the pause between.
+_FEED_ATTEMPTS: Final = 3
+_FEED_RETRY_PAUSE_SECONDS: Final = 1.0
 # How much of a rejected feed index is logged.
 _REJECTED_PREVIEW_BYTES: Final = 100
 # The only origin followed besides the feed's own: where the heat wave documents live.
@@ -536,24 +543,40 @@ def _retry_delay(failures: int, rate_limited: bool) -> float:
     return min(_RETRY_BASE_SECONDS * 2**exponent, _RETRY_MAX_SECONDS)
 
 
+async def _read_feed(feed_url: str) -> FeedItems:
+    """Read the RSS index, asking again while what downloads is not the feed.
+
+    Only a rejected body is retried; whatever `_get_bytes` raises goes straight up.
+    Raises `CapParseError` when the last attempt is rejected too.
+    """
+    attempt = 1
+    while True:
+        body, origin = await _get_bytes(feed_url, _FEED_MAX_BYTES)
+        try:
+            return parse_feed_items(body, feed_url)
+        except CapParseError:
+            # Only the index: it is public and its start shows what arrived instead.
+            logger.warning(
+                "smn_alertas: rejected feed response (attempt %d of %d): %s, %d bytes, starts %r",
+                attempt,
+                _FEED_ATTEMPTS,
+                origin,
+                len(body),
+                body[:_REJECTED_PREVIEW_BYTES],
+            )
+            if attempt >= _FEED_ATTEMPTS:
+                raise
+        attempt += 1
+        await asyncio.sleep(_FEED_RETRY_PAUSE_SECONDS)
+
+
 async def _refresh(previous: _FeedState) -> _FeedState:
     """Read the RSS and download the CAP documents not cached yet. Returns the new state."""
     attempt = _monotonic()
     feed_url = settings.smn_cap_feed_url
     failures = previous.failures + 1  # counts this attempt if it turns out not clean
     try:
-        body, origin = await _get_bytes(feed_url, _FEED_MAX_BYTES)
-        try:
-            feed = parse_feed_items(body, feed_url)
-        except CapParseError:
-            # Only the index: it is public and its start shows what arrived instead.
-            logger.warning(
-                "smn_alertas: rejected feed response: %s, %d bytes, starts %r",
-                origin,
-                len(body),
-                body[:_REJECTED_PREVIEW_BYTES],
-            )
-            raise
+        feed = await _read_feed(feed_url)
     except Exception as exc:  # network, HTTP status, 429, size cap, not an RSS
         logger.warning(
             "smn_alertas: feed read failed: %s: %s", type(exc).__name__, str(exc)[:200]

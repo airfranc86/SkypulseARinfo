@@ -90,6 +90,15 @@ def _doc_route(mock: respx.MockRouter, name: str, body: bytes | None = None):
     )
 
 
+def _html_page() -> httpx.Response:
+    """What the SMN sometimes answers on the feed URL instead of the RSS."""
+    return httpx.Response(
+        200,
+        content=b"<!DOCTYPE html><html><head><title>RSS CAP SMN</title></head></html>",
+        headers={"content-type": "text/html; charset=UTF-8"},
+    )
+
+
 def _mock_outcome(route, outcome: httpx.Response | Exception) -> None:
     """Make `route` answer with a response or raise a transport error."""
     if isinstance(outcome, Exception):
@@ -118,8 +127,12 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> _Clock:
 
 
 @pytest.fixture(autouse=True)
-def _clean_state():
-    """The feed cache is module-level state: reset it around every test."""
+def _clean_state(monkeypatch: pytest.MonkeyPatch):
+    """The feed cache is module-level state: reset it around every test.
+
+    The pause between feed attempts is zeroed so a rejected feed does not slow the suite.
+    """
+    monkeypatch.setattr(mod, "_FEED_RETRY_PAUSE_SECONDS", 0.0, raising=False)
     mod.reset_cache()
     yield
     mod.reset_cache()
@@ -1047,9 +1060,15 @@ class TestGetSmnAlertas:
             with caplog.at_level(logging.INFO, logger="app.services.smn_alertas"):
                 result = await get_smn_alertas()
 
-        (line,) = [
+        lines = [
             r for r in caplog.records if "rejected feed response" in r.getMessage()
         ]
+        assert [re.search(r"attempt (\d of \d)", r.getMessage())[1] for r in lines] == [
+            "1 of 3",
+            "2 of 3",
+            "3 of 3",
+        ]
+        line = lines[0]
         message = line.getMessage()
         assert line.levelno == logging.WARNING
         assert "HTTP 200" in message
@@ -1080,6 +1099,94 @@ class TestGetSmnAlertas:
 
         assert "feed read failed" in caplog.text
         assert "rejected feed response" not in caplog.text
+
+    # -- the index arrives but is not the feed: ask again at once ---------------------
+
+    @pytest.mark.parametrize("html_answers", [1, 2], ids=["second", "third"])
+    async def test_a_feed_that_answers_html_is_asked_again_at_once(
+        self, clock: _Clock, html_answers: int
+    ):
+        with respx.mock(assert_all_called=False) as mock:
+            feed = mock.get(_FEED_URL).mock(
+                side_effect=[_html_page()] * html_answers + [_feed_response(ZONDA)]
+            )
+            _doc_route(mock, ZONDA)
+            result = await get_smn_alertas()
+
+        assert result.available is True
+        assert [a.tipo for a in result.alertas] == ["Viento Zonda"]
+        assert feed.call_count == html_answers + 1
+
+    async def test_the_feed_is_asked_three_times_at_most_then_backs_off_as_before(
+        self,
+        clock: _Clock,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ):
+        pauses: list[float] = []
+
+        async def record(seconds: float) -> None:
+            pauses.append(seconds)
+
+        monkeypatch.setattr(mod, "_FEED_RETRY_PAUSE_SECONDS", 1.5)
+        monkeypatch.setattr(mod.asyncio, "sleep", record)
+        with respx.mock(assert_all_called=False) as mock:
+            feed = mock.get(_FEED_URL).mock(return_value=_html_page())
+            with caplog.at_level(logging.INFO, logger="app.services.smn_alertas"):
+                result = await get_smn_alertas()
+            first_refresh = feed.call_count
+            await get_smn_alertas()  # inside the retry interval: nothing is requested
+            inside_interval = feed.call_count
+            clock.advance(61)  # one failed refresh, not three: the first delay applies
+            await get_smn_alertas()
+
+        assert result.available is False and result.alertas == []
+        assert (first_refresh, inside_interval, feed.call_count) == (3, 3, 6)
+        assert pauses == [1.5] * 4  # between attempts, never after the last one
+        assert caplog.text.count("feed read failed") == 2  # one per refresh
+
+    @pytest.mark.parametrize(
+        "outcome",
+        [
+            httpx.Response(503),
+            httpx.Response(429),
+            httpx.Response(302, headers={"location": "https://elsewhere.example/"}),
+            httpx.TimeoutException("timeout"),
+        ],
+        ids=["503", "429", "redirect", "timeout"],
+    )
+    async def test_a_feed_that_never_arrived_is_not_asked_again(
+        self, clock: _Clock, outcome: httpx.Response | Exception
+    ):
+        with respx.mock(assert_all_called=False) as mock:
+            feed = mock.get(_FEED_URL)
+            _mock_outcome(feed, outcome)
+            await get_smn_alertas()
+
+        assert feed.call_count == 1
+
+    async def test_an_oversized_feed_is_not_asked_again(
+        self, clock: _Clock, monkeypatch: pytest.MonkeyPatch
+    ):
+        monkeypatch.setattr(mod, "_FEED_MAX_BYTES", 200)
+        with respx.mock(assert_all_called=False) as mock:
+            feed = mock.get(_FEED_URL).mock(return_value=_feed_response(*ALL_DOCS))
+            await get_smn_alertas()
+
+        assert feed.call_count == 1
+
+    async def test_a_429_while_asking_again_stops_and_waits_out_the_window(
+        self, clock: _Clock
+    ):
+        with respx.mock(assert_all_called=False) as mock:
+            feed = mock.get(_FEED_URL).mock(
+                side_effect=[_html_page(), httpx.Response(429), _html_page()]
+            )
+            await get_smn_alertas()
+            clock.advance(61)
+            await get_smn_alertas()
+
+        assert feed.call_count == 2
 
     async def test_a_foreign_origin_guid_is_never_fetched_and_the_read_is_incomplete(
         self, clock: _Clock
