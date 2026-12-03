@@ -1033,6 +1033,54 @@ class TestGetSmnAlertas:
         assert ZONDA in caplog.text
         assert "SECRET-PAYLOAD" not in caplog.text
 
+    async def test_a_rejected_feed_logs_what_the_server_sent(
+        self, clock: _Clock, caplog: pytest.LogCaptureFixture
+    ):
+        body = b"<!DOCTYPE html>\n<html>" + b"x" * 200 + b"TAIL-MARKER"
+        response = httpx.Response(
+            200,
+            content=body,
+            headers={"content-type": "text/html", "cf-cache-status": "HIT"},
+        )
+        with respx.mock(assert_all_called=False) as mock:
+            mock.get(_FEED_URL).mock(return_value=response)
+            with caplog.at_level(logging.INFO, logger="app.services.smn_alertas"):
+                result = await get_smn_alertas()
+
+        (line,) = [
+            r for r in caplog.records if "rejected feed response" in r.getMessage()
+        ]
+        message = line.getMessage()
+        assert line.levelno == logging.WARNING
+        assert "HTTP 200" in message
+        assert "content-type='text/html'" in message
+        assert "content-encoding='-'" in message
+        assert "cf-cache-status='HIT'" in message
+        assert f"{len(body)} bytes" in message
+        assert "b'<!DOCTYPE html>\\n<html>xxx" in message
+        assert "\n" not in message and "TAIL-MARKER" not in message
+        assert "feed read failed: CapParseError" in caplog.text
+        assert result.available is False
+
+    @pytest.mark.parametrize(
+        "outcome",
+        [httpx.Response(503, content=b"<!DOCTYPE html>"), httpx.ConnectError("boom")],
+        ids=["http-503", "network"],
+    )
+    async def test_a_feed_that_never_arrived_logs_no_response_detail(
+        self,
+        clock: _Clock,
+        caplog: pytest.LogCaptureFixture,
+        outcome: httpx.Response | Exception,
+    ):
+        with respx.mock(assert_all_called=False) as mock:
+            _mock_outcome(mock.get(_FEED_URL), outcome)
+            with caplog.at_level(logging.INFO, logger="app.services.smn_alertas"):
+                await get_smn_alertas()
+
+        assert "feed read failed" in caplog.text
+        assert "rejected feed response" not in caplog.text
+
     async def test_a_foreign_origin_guid_is_never_fetched_and_the_read_is_incomplete(
         self, clock: _Clock
     ):
