@@ -333,12 +333,11 @@ function RootLayout(props: RootLayoutProps) {
         <InfiniteNavRail tools={navTools} catalog={NAV_CATALOG} />
       </header>
 
-      <section className="max-w-5xl mx-auto px-4 py-4">
-        <PressureIsobarMap lat={location?.lat ?? -34.6} lon={location?.lon ?? -58.4} model="ecmwf" pressureLines={[{value_hpa:1013,label:'Base'},{value_hpa:1010,label:'Frente frío'},{value_hpa:1025,label:'Anticiclón'}]} fronts={[{type:'cold',lat:-34.6,lon:-58.4}]} />
-        {import.meta.env.VITE_SIGMET_VISIBLE === 'true' && (
+      {import.meta.env.VITE_SIGMET_VISIBLE === 'true' && (
+        <section className="max-w-5xl mx-auto px-4 py-4">
           <Suspense fallback={<div>SIGMET cargando...</div>}><SigmetCard lat={location?.lat ?? -34.6} lon={location?.lon ?? -58.4} /></Suspense>
-        )}
-      </section>
+        </section>
+      )}
 
       <main
         id={MAIN_ID}
@@ -419,7 +418,6 @@ function RootLayout(props: RootLayoutProps) {
 }
 
 import { SigmetCard } from "./components/sigmet/SigmetCard";
-import PressureIsobarMap from '@/components/weather/PressureIsobarMap'
 
 // ── App — top-level provider tree ─────────────────────────────────────────────
 
