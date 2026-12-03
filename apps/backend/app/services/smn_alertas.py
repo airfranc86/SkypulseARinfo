@@ -36,6 +36,9 @@ Design:
     a streamed byte cap per document, DTDs and non-UTF-8 (NUL-bearing) content are
     rejected before parsing, only same-origin guid URLs and the SMN heat wave documents
     (https) are fetched (no SSRF through a tampered feed) and the number of RSS items is bounded.
+  - When the RSS index downloads but is rejected, a warning records the HTTP status, the
+    content type and encoding, the Cloudflare cache status, the size and the first bytes.
+    CAP document bodies are never logged.
   - A refresh holds the single-flight lock, so downloading the CAP documents has a time
     budget; whatever finished is kept and the rest is retried on the next refresh.
   - The SMN answers 429 beyond "200 requests every 10 minutes for XML feeds" (seen on
@@ -58,6 +61,7 @@ from types import MappingProxyType
 from typing import Final
 from urllib.parse import unquote, urlsplit
 
+from httpx import Response
 from pydantic import ValidationError
 
 from app.core import usage_counter
@@ -77,6 +81,8 @@ _HEADERS: Final = {
     "Accept": "application/rss+xml, application/xml;q=0.9, text/xml;q=0.8",
 }
 
+# How much of a rejected feed index is logged.
+_REJECTED_PREVIEW_BYTES: Final = 100
 # The only origin followed besides the feed's own: where the heat wave documents live.
 _HEAT_HOST: Final = "www3.smn.gob.ar"
 _HEAT_PATH_PREFIX: Final = "/feeds/CAP/"
@@ -428,8 +434,20 @@ def _short(url: str) -> str:
     return url.rsplit("/", 1)[-1][:120]
 
 
-async def _get_bytes(url: str, max_bytes: int) -> bytes:
-    """GET `url`, reading at most `max_bytes` (raises `CapParseError` if it is larger)."""
+def _describe(response: Response) -> str:
+    """Status and the headers that tell a CDN or error page apart from the real document."""
+    headers = " ".join(
+        f"{name}={response.headers.get(name, '-')[:80]!r}"
+        for name in ("content-type", "content-encoding", "cf-cache-status")
+    )
+    return f"HTTP {response.status_code} {headers}"
+
+
+async def _get_bytes(url: str, max_bytes: int) -> tuple[bytes, str]:
+    """GET `url`, reading at most `max_bytes` (raises `CapParseError` if it is larger).
+
+    Returns the body and a description of the response, for the log if it is rejected.
+    """
     client = get_client()
     usage_counter.record("smn_alertas")
     async with client.stream(
@@ -450,7 +468,8 @@ async def _get_bytes(url: str, max_bytes: int) -> bytes:
             if total > max_bytes:
                 raise CapParseError(f"response larger than {max_bytes} bytes")
             chunks.append(chunk)
-    return b"".join(chunks)
+        description = _describe(response)
+    return b"".join(chunks), description
 
 
 @dataclass(frozen=True, slots=True)
@@ -481,7 +500,7 @@ async def _fetch_documents(guids: list[str]) -> _Downloads:
             if rate_limited:
                 return
             try:
-                data = await _get_bytes(guid, settings.smn_cap_document_max_bytes)
+                data, _ = await _get_bytes(guid, settings.smn_cap_document_max_bytes)
                 fetched[guid] = parse_cap_alert(data)
             except RateLimitedError:
                 rate_limited = True
@@ -523,7 +542,18 @@ async def _refresh(previous: _FeedState) -> _FeedState:
     feed_url = settings.smn_cap_feed_url
     failures = previous.failures + 1  # counts this attempt if it turns out not clean
     try:
-        feed = parse_feed_items(await _get_bytes(feed_url, _FEED_MAX_BYTES), feed_url)
+        body, origin = await _get_bytes(feed_url, _FEED_MAX_BYTES)
+        try:
+            feed = parse_feed_items(body, feed_url)
+        except CapParseError:
+            # Only the index: it is public and its start shows what arrived instead.
+            logger.warning(
+                "smn_alertas: rejected feed response: %s, %d bytes, starts %r",
+                origin,
+                len(body),
+                body[:_REJECTED_PREVIEW_BYTES],
+            )
+            raise
     except Exception as exc:  # network, HTTP status, 429, size cap, not an RSS
         logger.warning(
             "smn_alertas: feed read failed: %s: %s", type(exc).__name__, str(exc)[:200]
