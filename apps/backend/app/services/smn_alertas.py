@@ -34,8 +34,8 @@ Design:
     parse resets its counter. Transient failures never count towards quarantine.
   - The CAP parser uses the stdlib ``xml.etree.ElementTree`` (no new dependency). Hardening:
     a streamed byte cap per document, DTDs and non-UTF-8 (NUL-bearing) content are
-    rejected before parsing, only same-origin guid URLs are fetched (no SSRF through a
-    tampered feed) and the number of RSS items is bounded.
+    rejected before parsing, only same-origin guid URLs and the SMN heat wave documents
+    (https) are fetched (no SSRF through a tampered feed) and the number of RSS items is bounded.
   - A refresh holds the single-flight lock, so downloading the CAP documents has a time
     budget; whatever finished is kept and the rest is retried on the next refresh.
   - The SMN answers 429 beyond "200 requests every 10 minutes for XML feeds" (seen on
@@ -56,7 +56,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from types import MappingProxyType
 from typing import Final
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from pydantic import ValidationError
 
@@ -76,6 +76,10 @@ _HEADERS: Final = {
     "User-Agent": f"SkyPulse/1.0 (+{settings.public_site_url})",
     "Accept": "application/rss+xml, application/xml;q=0.9, text/xml;q=0.8",
 }
+
+# The only origin followed besides the feed's own: where the heat wave documents live.
+_HEAT_HOST: Final = "www3.smn.gob.ar"
+_HEAT_PATH_PREFIX: Final = "/feeds/CAP/"
 
 # Cap on the RSS body (62 KB / 92 items on 2026-10-06; ~30x headroom).
 _FEED_MAX_BYTES: Final = 2 * 1024 * 1024
@@ -323,9 +327,23 @@ def parse_cap_alert(xml: bytes) -> CapAlert:
     return CapAlert(alerta=alerta, status=status, polygons=polygons)
 
 
-def _same_origin(url: str, reference: str) -> bool:
-    candidate, base = urlsplit(url), urlsplit(reference)
-    return (candidate.scheme, candidate.netloc) == (base.scheme, base.netloc)
+def _document_url(url: str, feed_url: str) -> str | None:
+    """The URL to download for an RSS item, or None if the item must not be followed.
+
+    Followed: documents on the feed's own origin, and the heat wave documents, which the
+    feed lists on `_HEAT_HOST` as plain http (seen on 2026-12-03); those go out as https.
+    """
+    candidate, base = urlsplit(url), urlsplit(feed_url)
+    if (candidate.scheme, candidate.netloc) == (base.scheme, base.netloc):
+        return url
+    if (
+        candidate.scheme in ("http", "https")
+        and candidate.netloc == _HEAT_HOST
+        and candidate.path.startswith(_HEAT_PATH_PREFIX)
+        and ".." not in unquote(candidate.path)
+    ):
+        return candidate._replace(scheme="https").geturl()
+    return None
 
 
 def parse_feed_items(xml: bytes, feed_url: str) -> FeedItems:
@@ -342,8 +360,9 @@ def parse_feed_items(xml: bytes, feed_url: str) -> FeedItems:
     guids: dict[str, None] = {}
     skipped = 0
     for item in channel.iterfind("item"):
-        url = (item.findtext("guid") or item.findtext("link") or "").strip()
-        if not url or not _same_origin(url, feed_url):
+        raw = (item.findtext("guid") or item.findtext("link") or "").strip()
+        url = _document_url(raw, feed_url) if raw else None
+        if url is None:
             skipped += 1
             continue
         if url not in guids and len(guids) >= _MAX_FEED_ITEMS:
