@@ -44,12 +44,12 @@ dist/
 # ── OS ───────────────────────────────────────────────────────────────────────
 .DS_Store
 Thumbs.db
-<<<<<<< Updated upstream
 
 # Pressure-map pipeline (scripts/isobaras): generated files and downloaded fields
 scripts/isobaras/out/
 scripts/isobaras/data/
-=======
+
+# End-to-end test output
 .e2e/results/
 .e2e/cache/
 .e2e/sessions/
@@ -59,4 +59,16 @@ scripts/isobaras/data/
 .e2e/summary.md
 .e2e/logs/
 .e2e/videos/
->>>>>>> Stashed changes
+
+# Internal material: kept locally, never published
+docs/*
+!docs/adr/
+FeatureUnivision/
+scripts/admin/
+scripts/instagram/
+scripts/verificacion/
+.claude/
+
+# Keys
+*.pem
+*.key
