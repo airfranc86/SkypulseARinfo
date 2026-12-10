@@ -55,6 +55,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 import unicodedata
 import xml.etree.ElementTree as ET
@@ -90,6 +91,12 @@ _FEED_ATTEMPTS: Final = 3
 _FEED_RETRY_PAUSE_SECONDS: Final = 1.0
 # How much of a rejected feed index is logged.
 _REJECTED_PREVIEW_BYTES: Final = 100
+# Links logged from a rejected index. Both repetitions are bounded, so a large body
+# without matches stays linear.
+_REJECTED_LINKS_LOGGED: Final = 10
+_REJECTED_LINK: Final = re.compile(
+    rb"""href\s{0,4}=\s{0,4}["']([^"'<>]{1,200})|(https?://[^\s"'<>]{1,200})"""
+)
 # The only origin followed besides the feed's own: where the heat wave documents live.
 _HEAT_HOST: Final = "www3.smn.gob.ar"
 _HEAT_PATH_PREFIX: Final = "/feeds/CAP/"
@@ -543,6 +550,22 @@ def _retry_delay(failures: int, rate_limited: bool) -> float:
     return min(_RETRY_BASE_SECONDS * 2**exponent, _RETRY_MAX_SECONDS)
 
 
+def _log_rejected_links(body: bytes) -> None:
+    """Log the links of a rejected index, XML ones first.
+
+    The SMN's HTML page may list the same documents as the feed; this shows whether it does.
+    """
+    links = dict.fromkeys(
+        (href or url).decode("utf-8", "replace")
+        for href, url in _REJECTED_LINK.findall(body)
+    )
+    logger.warning(
+        "smn_alertas: rejected feed links: %d found, first %r",
+        len(links),
+        sorted(links, key=lambda link: ".xml" not in link)[:_REJECTED_LINKS_LOGGED],
+    )
+
+
 async def _read_feed(feed_url: str) -> FeedItems:
     """Read the RSS index, asking again while what downloads is not the feed.
 
@@ -564,6 +587,8 @@ async def _read_feed(feed_url: str) -> FeedItems:
                 len(body),
                 body[:_REJECTED_PREVIEW_BYTES],
             )
+            if attempt == 1:  # the retries get the same cached page
+                _log_rejected_links(body)
             if attempt >= _FEED_ATTEMPTS:
                 raise
         attempt += 1
