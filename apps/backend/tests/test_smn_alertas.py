@@ -1082,6 +1082,51 @@ class TestGetSmnAlertas:
         assert result.available is False
 
     @pytest.mark.parametrize(
+        ("body", "expected"),
+        [
+            (
+                (
+                    b"<!DOCTYPE html><a href='https://www.smn.gob.ar/'>home</a>"
+                    b'<a href="docs/a.xml">a</a> https://ssl.smn.gob.ar/feeds/CAP/b.xml'
+                    b'<a href="docs/a.xml">again</a>'
+                ),
+                "3 found, first %s"
+                % [
+                    "docs/a.xml",
+                    "https://ssl.smn.gob.ar/feeds/CAP/b.xml",
+                    "https://www.smn.gob.ar/",
+                ],
+            ),
+            (b"<!DOCTYPE html><title>RSS CAP SMN</title>", "0 found, first []"),
+            (
+                b"<!DOCTYPE html>"
+                + b"".join(b'<a href="%d.xml">x</a>' % n for n in range(25)),
+                "25 found, first %s" % [f"{n}.xml" for n in range(10)],
+            ),
+        ],
+        ids=["xml-links-first", "no-links", "capped-at-ten"],
+    )
+    async def test_a_rejected_feed_logs_the_links_the_page_carries(
+        self,
+        clock: _Clock,
+        caplog: pytest.LogCaptureFixture,
+        body: bytes,
+        expected: str,
+    ):
+        with respx.mock(assert_all_called=False) as mock:
+            mock.get(_FEED_URL).mock(return_value=httpx.Response(200, content=body))
+            with caplog.at_level(logging.INFO, logger="app.services.smn_alertas"):
+                result = await get_smn_alertas()
+
+        # Once per read: the retries get the same cached page.
+        assert [
+            r.getMessage()
+            for r in caplog.records
+            if "rejected feed links" in r.getMessage()
+        ] == [f"smn_alertas: rejected feed links: {expected}"]
+        assert result.available is False
+
+    @pytest.mark.parametrize(
         "outcome",
         [httpx.Response(503, content=b"<!DOCTYPE html>"), httpx.ConnectError("boom")],
         ids=["http-503", "network"],
