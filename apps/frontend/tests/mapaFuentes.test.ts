@@ -56,7 +56,6 @@ const IMG_SRC_PREVIO = [
   'blob:',
   'https://www.google-analytics.com',
   'https://www.googletagmanager.com',
-  'https://server.arcgisonline.com',
   'https://cdn.cafecito.app',
 ]
 const CONNECT_SRC_PREVIO = [
@@ -67,6 +66,7 @@ const CONNECT_SRC_PREVIO = [
   'https://analytics.google.com',
   'https://*.ingest.sentry.io',
   'https://apis.datos.gob.ar',
+  'https://tiles.openfreemap.org',
 ]
 
 test('connect-src suma exactamente la base de Pages del repo, y lo previo no cambia', () => {

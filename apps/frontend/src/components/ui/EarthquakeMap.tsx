@@ -1,9 +1,14 @@
 import { useEffect } from 'react'
-import { MapContainer, TileLayer, Marker, useMap } from 'react-leaflet'
+import { MapContainer, Marker, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import '@maplibre/maplibre-gl-leaflet'
+import 'maplibre-gl/dist/maplibre-gl.css'
 import type { EarthquakeEvent } from '@/lib/api'
 import { magnitudeInfo } from '@/lib/magnitude'
+import {
+  OPENFREEMAP_ATTRIBUTION, OPENFREEMAP_STYLE_URL, SPANISH_NAME_FIELD, namedLabelLayerIds,
+} from '@/lib/mapa/openFreeMap'
 
 interface EarthquakeMapProps {
   events: EarthquakeEvent[]
@@ -20,6 +25,33 @@ function markerIcon(color: string, selected: boolean): L.DivIcon {
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
   })
+}
+
+/** Vector background. Without WebGL it cannot draw: the markers stay on a plain background. */
+function BaseMap() {
+  const map = useMap()
+  useEffect(() => {
+    const layer = L.maplibreGL({
+      style: OPENFREEMAP_STYLE_URL,
+      attributionControl: { customAttribution: OPENFREEMAP_ATTRIBUTION },
+    })
+    let drawn = false
+    try {
+      layer.addTo(map)
+      drawn = true
+      const gl = layer.getMaplibreMap()
+      gl.once('load', () => {
+        for (const id of namedLabelLayerIds(gl.getStyle().layers)) gl.setLayoutProperty(id, 'text-field', SPANISH_NAME_FIELD)
+      })
+    } catch (error) {
+      console.warn('Earthquake base map unavailable', error)
+    }
+    return () => {
+      // A layer that failed to start has nothing to tear down, and removing it throws.
+      if (drawn) layer.remove()
+    }
+  }, [map])
+  return null
 }
 
 /** Centra el mapa en el evento seleccionado sin recrear el MapContainer. */
@@ -41,16 +73,11 @@ export function EarthquakeMap({ events, selectedId, onSelect, center }: Earthqua
       <MapContainer
         center={[center.lat, center.lon]}
         zoom={5}
+        maxZoom={18}
         style={{ height: '100%', width: '100%' }}
         scrollWheelZoom={false}
       >
-        {/* OSM's tile.openstreetmap.org blocks non-personal apps per su Tile Usage Policy
-            (osm.wiki/Blocked) — Esri's free basemap (no API key, sin límite de uso liviano)
-            no tiene ese problema. Ojo: su REST tile API usa {z}/{y}/{x}, no {z}/{x}/{y}. */}
-        <TileLayer
-          attribution='Tiles &copy; Esri &mdash; Source: Esri, DeLorme, NAVTEQ, USGS, Intermap, iPC, NRCAN, Esri Japan, METI, Esri China (Hong Kong), Esri (Thailand), TomTom, 2012'
-          url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"
-        />
+        <BaseMap />
         <FlyToSelected event={selectedEvent} />
         {events.map(ev => (
           <Marker
