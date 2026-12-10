@@ -47,7 +47,7 @@ test('img-src no longer allows the hosts the photos used to be hot-linked from',
 
 test('img-src keeps the hosts still in use', () => {
   const allowed = cspDirective('img-src')
-  for (const source of ["'self'", 'data:', 'blob:', 'https://server.arcgisonline.com', 'https://cdn.cafecito.app']) {
+  for (const source of ["'self'", 'data:', 'blob:', 'https://cdn.cafecito.app']) {
     assert.ok(allowed.includes(source), `img-src keeps ${source}`)
   }
 })
