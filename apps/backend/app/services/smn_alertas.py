@@ -97,6 +97,11 @@ _REJECTED_LINKS_LOGGED: Final = 10
 _REJECTED_LINK: Final = re.compile(
     rb"""href\s{0,4}=\s{0,4}["']([^"'<>]{1,200})|(https?://[^\s"'<>]{1,200})"""
 )
+# What the HTML variant of the index says while there is nothing to warn about.
+_NO_ALERTS_MARKERS: Final = (
+    b"<title>RSS CAP SMN</title>",
+    b"No se han emitido Avisos Meteorologicos en la REPUBLICA ARGENTINA",
+)
 # The only origin followed besides the feed's own: where the heat wave documents live.
 _HEAT_HOST: Final = "www3.smn.gob.ar"
 _HEAT_PATH_PREFIX: Final = "/feeds/CAP/"
@@ -566,6 +571,17 @@ def _log_rejected_links(body: bytes) -> None:
     )
 
 
+def _is_no_alerts_page(body: bytes) -> bool:
+    """True for the SMN's HTML "no alerts" page. Any link means it may be listing something.
+
+    The SMN serves HTML to browsers and its CDN caches whichever variant was asked first,
+    so this page reaches us too.
+    """
+    return all(
+        marker in body for marker in _NO_ALERTS_MARKERS
+    ) and not _REJECTED_LINK.search(body)
+
+
 async def _read_feed(feed_url: str) -> FeedItems:
     """Read the RSS index, asking again while what downloads is not the feed.
 
@@ -575,6 +591,8 @@ async def _read_feed(feed_url: str) -> FeedItems:
     attempt = 1
     while True:
         body, origin = await _get_bytes(feed_url, _FEED_MAX_BYTES)
+        if _is_no_alerts_page(body):
+            return FeedItems(guids=(), skipped=0)
         try:
             return parse_feed_items(body, feed_url)
         except CapParseError:
