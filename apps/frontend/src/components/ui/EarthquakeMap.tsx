@@ -7,7 +7,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import type { EarthquakeEvent } from '@/lib/api'
 import { magnitudeInfo } from '@/lib/magnitude'
 import {
-  OPENFREEMAP_ATTRIBUTION, OPENFREEMAP_STYLE_URL, SPANISH_NAME_FIELD, namedLabelLayerIds,
+  OPENFREEMAP_ATTRIBUTION, OPENFREEMAP_STYLE_URL, SPANISH_NAME_FIELD, addLayerOrDetach, namedLabelLayerIds,
 } from '@/lib/mapa/openFreeMap'
 
 interface EarthquakeMapProps {
@@ -35,20 +35,13 @@ function BaseMap() {
       style: OPENFREEMAP_STYLE_URL,
       attributionControl: { customAttribution: OPENFREEMAP_ATTRIBUTION },
     })
-    let drawn = false
-    try {
-      layer.addTo(map)
-      drawn = true
-      const gl = layer.getMaplibreMap()
-      gl.once('load', () => {
-        for (const id of namedLabelLayerIds(gl.getStyle().layers)) gl.setLayoutProperty(id, 'text-field', SPANISH_NAME_FIELD)
-      })
-    } catch (error) {
-      console.warn('Earthquake base map unavailable', error)
-    }
+    if (!addLayerOrDetach(layer, map)) return
+    const gl = layer.getMaplibreMap()
+    gl.once('load', () => {
+      for (const id of namedLabelLayerIds(gl.getStyle().layers)) gl.setLayoutProperty(id, 'text-field', SPANISH_NAME_FIELD)
+    })
     return () => {
-      // A layer that failed to start has nothing to tear down, and removing it throws.
-      if (drawn) layer.remove()
+      layer.remove()
     }
   }, [map])
   return null

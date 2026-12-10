@@ -31,3 +31,26 @@ export function namedLabelLayerIds(layers: readonly StyleLayer[]): string[] {
     })
     .map((layer) => layer.id)
 }
+
+interface DetachableLayer<TMap> {
+  addTo(map: TMap): unknown
+  remove(): unknown
+  onRemove?: unknown
+}
+
+/**
+ * Adds the layer, or takes it off completely if it cannot start (no WebGL). Leaflet registers a layer and binds its
+ * map events before calling `onAdd`, so a failed one has to be removed; its own `onRemove` would throw, having nothing
+ * to tear down.
+ */
+export function addLayerOrDetach<TMap>(layer: DetachableLayer<TMap>, map: TMap): boolean {
+  try {
+    layer.addTo(map)
+    return true
+  } catch (error) {
+    console.warn('Earthquake base map unavailable', error)
+    layer.onRemove = () => layer
+    layer.remove()
+    return false
+  }
+}
