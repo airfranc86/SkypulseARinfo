@@ -50,11 +50,12 @@ test('dice qué viaja al servidor: la pregunta, la ubicación redondeada y la p�
   assert.match(t, /p[aá]gina/)
 })
 
-test('dice que la pregunta llega a un proveedor de inteligencia artificial en Estados Unidos, sin nombrarlo', () => {
+test('dice que la pregunta llega a Groq, un proveedor de inteligencia artificial en Estados Unidos, sin nombrar modelos', () => {
   const t = texto(seccion())
-  assert.match(t, /proveedor de inteligencia artificial/)
-  assert.match(t, /Estados Unidos/)
-  assert.doesNotMatch(t, /groq|openai|llama|gpt/i)
+  assert.match(t, /Groq, un proveedor de inteligencia artificial en Estados Unidos/)
+  assert.doesNotMatch(t, /openai|llama|gpt/i)
+  // The name has to match the provider the backend actually calls.
+  assert.match(leer('../../backend/app/services/asistente/proveedores/groq.py'), /api\.groq\.com/)
 })
 
 test('dice lo que NO le llega al proveedor: la ubicación exacta y la IP', () => {
