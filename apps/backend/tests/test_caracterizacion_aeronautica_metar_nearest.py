@@ -59,10 +59,10 @@ async def test_nearest_airport_of_argentine_cities(async_client: AsyncClient, la
     [
         # La Quiaca (Jujuy): the nearest airport of the list is Salta, 307 km away
         (-22.1, -65.6, {"icao": "SASA", "name": "Salta", "lat": -24.856, "lon": -65.486, "distance_km": 306.7}),
-        # Posadas (Misiones): Concordia, 482 km away. There is no distance limit on this route
-        (-27.37, -55.9, {"icao": "SAAC", "name": "Concordia", "lat": -31.297, "lon": -57.997, "distance_km": 481.6}),
-        # North-east of Argentina, 1146 km from the nearest airport of the list
-        (-22.0, -53.0, {"icao": "SAAC", "name": "Concordia", "lat": -31.297, "lon": -57.997, "distance_km": 1146.4}),
+        # Posadas (Misiones): Corrientes, 283 km away. There is no distance limit on this route
+        (-27.37, -55.9, {"icao": "SARC", "name": "Corrientes", "lat": -27.445, "lon": -58.762, "distance_km": 282.6}),
+        # North-east of Argentina, 840 km from the nearest airport of the list
+        (-22.0, -53.0, {"icao": "SARC", "name": "Corrientes", "lat": -27.445, "lon": -58.762, "distance_km": 839.5}),
     ],
 )
 async def test_far_away_points_still_get_the_nearest_airport_with_its_distance(

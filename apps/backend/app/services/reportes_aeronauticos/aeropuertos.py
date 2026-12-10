@@ -39,6 +39,8 @@ AR_AIRPORTS: tuple[Airport, ...] = (
     Airport("SAMM", "Malargüe",          -35.493, -69.574),
     Airport("SAMR", "San Rafael",        -34.588, -68.404),
     Airport("SAZM", "Mar del Plata",     -37.934, -57.573),
+    Airport("SARE", "Resistencia",       -27.450, -59.056),
+    Airport("SARC", "Corrientes",        -27.445, -58.762),
 )
 
 _ICAO_RE = re.compile(r"[A-Z0-9]{4}")

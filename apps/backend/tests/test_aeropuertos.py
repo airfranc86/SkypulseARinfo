@@ -21,6 +21,7 @@ from app.services.reportes_aeronauticos.aeropuertos import (
 EXPECTED_ORDER = [
     "SAEZ", "SABE", "SACO", "SAME", "SAAR", "SANT", "SASA", "SANU", "SAZS", "SAVC",
     "SAWG", "SAZN", "SAWH", "SAAC", "SAAG", "SAZR", "SAVV", "SAMM", "SAMR", "SAZM",
+    "SARE", "SARC",
 ]  # fmt: skip
 
 
@@ -82,7 +83,9 @@ def test_airport_is_immutable() -> None:
         (-38.0, -57.55, "SAZM", 7.610790203911304),
         (-24.79, -65.41, "SASA", 10.615478014477874),
         (-31.323, -64.208, "SACO", 0.0),
-        (0.0, 0.0, "SAAC", 7013.457333563673),
+        (0.0, 0.0, "SARC", 6960.597623576084),
+        (-27.4502, -58.9922, "SARE", 6.2955542097276265),
+        (-27.47, -58.83, "SARC", 7.262583818065119),
     ],
 )
 def test_nearest_airport_with_distance_matches_what_it_returned_before(lat, lon, icao, km) -> None:
