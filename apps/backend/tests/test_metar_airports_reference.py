@@ -33,6 +33,8 @@ _REFERENCE: dict[str, tuple[float, float]] = {
     "SAMM": (-35.481, -69.583),  # Malargüe
     "SAMR": (-34.585, -68.414),  # San Rafael
     "SAZM": (-37.932, -57.581),  # Mar del Plata
+    "SARE": (-27.450, -59.056),  # Resistencia (stationinfo 2026-12-10)
+    "SARC": (-27.445, -58.762),  # Corrientes (stationinfo 2026-12-10)
 }
 
 # Códigos que se habían usado por error y no deben volver a aparecer.
