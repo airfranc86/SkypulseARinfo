@@ -99,6 +99,24 @@ def _html_page() -> httpx.Response:
     )
 
 
+# The HTML the SMN serves on the feed URL while there is nothing to warn about
+# (captured on 2026-12-10, styles and the Cloudflare script trimmed).
+_NO_ALERTS_BODY = (
+    b'<!DOCTYPE html>\n<html>\n<head>\n<meta charset="UTF-8">\n'
+    b"<title>RSS CAP SMN</title>\n</head>\n<body>\n"
+    b"<h1>Servicio Meteorologico Nacional - RSS CAP</h1>\n"
+    b'<div class="item">\n<div class="titulo">Sin Avisos Meteorologicos</div>\n'
+    b'<div class="descripcion">No se han emitido Avisos Meteorologicos en la '
+    b"REPUBLICA ARGENTINA</div>\n</div>\n</body>\n</html>\n"
+)
+
+
+def _no_alerts_page(body: bytes = _NO_ALERTS_BODY) -> httpx.Response:
+    return httpx.Response(
+        200, content=body, headers={"content-type": "text/html; charset=UTF-8"}
+    )
+
+
 def _mock_outcome(route, outcome: httpx.Response | Exception) -> None:
     """Make `route` answer with a response or raise a transport error."""
     if isinstance(outcome, Exception):
@@ -1144,6 +1162,55 @@ class TestGetSmnAlertas:
 
         assert "feed read failed" in caplog.text
         assert "rejected feed response" not in caplog.text
+
+    # -- the HTML page that means "no alerts" -----------------------------------------
+
+    async def test_the_no_alerts_page_is_an_empty_feed(
+        self, clock: _Clock, caplog: pytest.LogCaptureFixture
+    ):
+        with respx.mock(assert_all_called=False) as mock:
+            feed = mock.get(_FEED_URL).mock(return_value=_no_alerts_page())
+            with caplog.at_level(logging.INFO, logger="app.services.smn_alertas"):
+                result = await get_smn_alertas()
+
+        assert result.available is True and result.alertas == []
+        assert feed.call_count == 1
+        assert "rejected feed" not in caplog.text
+
+    async def test_the_no_alerts_page_clears_the_alerts_read_before(
+        self, clock: _Clock
+    ):
+        with respx.mock(assert_all_called=False) as mock:
+            mock.get(_FEED_URL).mock(
+                side_effect=[_feed_response(ZONDA), _no_alerts_page()]
+            )
+            _doc_route(mock, ZONDA)
+            before = await get_smn_alertas()
+            clock.advance(settings.cache_ttl_smn_alertas_seconds + 1)
+            after = await get_smn_alertas()
+
+        assert [a.tipo for a in before.alertas] == ["Viento Zonda"]
+        assert after.available is True and after.alertas == []
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            _NO_ALERTS_BODY.replace(
+                b"</body>", b'<a href="docs/a.xml">aviso</a></body>'
+            ),
+            _NO_ALERTS_BODY.replace(b"RSS CAP SMN</title>", b"Error</title>"),
+            _NO_ALERTS_BODY.replace(b"No se han emitido", b"Se han emitido"),
+        ],
+        ids=["carries-a-link", "another-title", "another-sentence"],
+    )
+    async def test_an_html_page_that_only_looks_like_it_is_still_rejected(
+        self, clock: _Clock, body: bytes
+    ):
+        with respx.mock(assert_all_called=False) as mock:
+            mock.get(_FEED_URL).mock(return_value=_no_alerts_page(body))
+            result = await get_smn_alertas()
+
+        assert result.available is False
 
     # -- the index arrives but is not the feed: ask again at once ---------------------
 
