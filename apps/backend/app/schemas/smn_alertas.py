@@ -5,6 +5,30 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict
 
 
+class SmnGeocode(BaseModel):
+    """One CAP `geocode` (valueName/value pair) of the alert area."""
+
+    model_config = ConfigDict(frozen=True)
+
+    nombre: str  # CAP `valueName`
+    valor: str  # CAP `value`
+
+
+class SmnArea(BaseModel):
+    """
+    Area of the alert, read from CAP `info/area` (`areaDesc` and `geocode`).
+
+    When the alert has several `<area>` blocks the descriptions are joined with "; " and
+    the geocodes concatenated. `descripcion` is None when the feed leaves `areaDesc`
+    empty (the SMN usually does); the polygon is not returned.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    descripcion: str | None = None
+    codigos: list[SmnGeocode] = []
+
+
 class SmnAlerta(BaseModel):
     """
     Official SMN alert, normalized from the SMN open CAP feed (CC BY 4.0).
@@ -24,6 +48,8 @@ class SmnAlerta(BaseModel):
     descripcion: str  # CAP `description`
     severidad: str | None = None  # raw CAP `severity` (Extreme, Severe, Moderate, ...)
     instruccion: str | None = None  # CAP `instruction`; the feed may omit it
+    # CAP `info/area`; None when the feed gives neither an `areaDesc` nor a `geocode`.
+    area: SmnArea | None = None
 
 
 class SmnAlertasResponse(BaseModel):

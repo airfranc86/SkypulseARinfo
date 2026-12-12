@@ -4,8 +4,8 @@ Client for the SMN (Servicio Meteorologico Nacional) official CAP alert feed.
 Source: the SMN open-data CAP feed, licence CC BY 4.0 (Copyright SMN).
   - RSS index: ``settings.smn_cap_feed_url`` (``https://ssl.smn.gob.ar/CAP/AR.php``).
     One ``<item>`` per alert; ``<guid>`` is the URL of that alert's CAP XML.
-  - One CAP 1.2 XML document per alert. Its ``areaDesc`` is always empty: the only
-    location data is the ``polygon`` (``"lat,lon lat,lon ..."``), so we filter by
+  - One CAP 1.2 XML document per alert. Its ``areaDesc`` is usually empty (it is
+    returned as ``area`` when present, with any ``geocode``): the reliable location data is the ``polygon`` (``"lat,lon lat,lon ..."``), so we filter by
     point-in-polygon.
 
 The SMN website itself uses ``ws1.smn.gob.ar/v1/warning/alert/area``, which needs a
@@ -73,11 +73,16 @@ from app.core import usage_counter
 from app.core.config import settings
 from app.core.http_client import get_client
 from app.core.upstash import get_redis
-from app.schemas.smn_alertas import SmnAlerta, SmnAlertasResponse
+from app.schemas.smn_alertas import SmnAlerta, SmnAlertasResponse, SmnArea, SmnGeocode
 
 logger = logging.getLogger(__name__)
 
 _CAP_NS: Final = "{urn:oasis:names:tc:emergency:cap:1.2}"
+
+# Caps on the area text kept per alert, so the in-memory cache stays small (512 MB host).
+_MAX_AREA_DESC: Final = 500
+_MAX_GEOCODES: Final = 50
+_MAX_FIELD: Final = 100
 
 # NOT a browser User-Agent: the SMN sniffs it and answers `/CAP/AR.php` with an HTML page
 # (text/html, "<!DOCTYPE html>") to browsers and with the RSS to everything else
@@ -312,6 +317,45 @@ def _parse_polygon(text: str) -> Polygon:
     return tuple(points)
 
 
+def _parse_area(info: ET.Element) -> SmnArea | None:
+    """Description and geocodes of every `<area>`; None if the feed gives neither."""
+    descriptions: list[str] = []
+    codes: list[SmnGeocode] = []
+    for area in info.iterfind(f"{_CAP_NS}area"):
+        description = _text(area, "areaDesc")
+        if description and description not in descriptions:
+            descriptions.append(description)
+        for geocode in area.iterfind(f"{_CAP_NS}geocode"):
+            name, value = _text(geocode, "valueName"), _text(geocode, "value")
+            if name is None or value is None:
+                logger.debug("SMN CAP: geocode without valueName/value ignored")
+                continue
+            if len(codes) < _MAX_GEOCODES:
+                codes.append(SmnGeocode(nombre=name[:_MAX_FIELD], valor=value[:_MAX_FIELD]))
+    if not descriptions and not codes:
+        return None
+    joined = "; ".join(descriptions)[:_MAX_AREA_DESC] or None
+    return SmnArea(descripcion=joined, codigos=codes)
+
+
+def filtrar_por_area(alertas: list[SmnAlerta], area: str | None) -> list[SmnAlerta]:
+    """Keep the alerts whose area description contains `area` (case/accent-insensitive).
+
+    A blank `area` keeps everything. Alerts without an area description never match: the
+    SMN often leaves it empty, so for those use the lat/lon filter instead.
+    """
+    needle = _normalizar_tipo(area) if area else ""
+    if not needle:
+        return alertas
+    return [
+        a
+        for a in alertas
+        if a.area is not None
+        and a.area.descripcion is not None
+        and needle in _normalizar_tipo(a.area.descripcion)
+    ]
+
+
 def _pick_info(root: ET.Element) -> ET.Element:
     infos = root.findall(f"{_CAP_NS}info")
     if not infos:
@@ -359,6 +403,7 @@ def parse_cap_alert(xml: bytes) -> CapAlert:
             descripcion=_text(info, "description") or _text(info, "headline") or event,
             severidad=severity,
             instruccion=_text(info, "instruction"),
+            area=_parse_area(info),
         )
     except ValidationError as exc:
         raise CapParseError(
