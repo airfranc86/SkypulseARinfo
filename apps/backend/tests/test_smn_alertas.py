@@ -644,6 +644,7 @@ class TestGetSmnAlertas:
             "descripcion",
             "severidad",
             "instruccion",
+            "area",
         }
 
     async def test_expired_and_non_actual_alerts_are_dropped(self, clock: _Clock):
