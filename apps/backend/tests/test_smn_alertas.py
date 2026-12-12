@@ -18,6 +18,7 @@ import respx
 
 import app.core.http_client as http_client_module
 import app.services.smn_alertas as mod
+from app.core.upstash import UpstashUnavailableError
 from app.core.config import settings
 from app.services.smn_alertas import (
     CapParseError,
@@ -1665,3 +1666,121 @@ class TestQuarantine:
         assert fixed.available is True
         assert [a.tipo for a in fixed.alertas] == ["Tormentas", "Nevadas"]
         assert bad.call_count == _THRESHOLD  # not requested again
+
+
+# ---------------------------------------------------------------------------
+# Documents kept in Upstash between cold starts (FRA-468, 2026-12-12)
+# ---------------------------------------------------------------------------
+
+
+class _FakeHashRedis:
+    """The hash commands the SMN reader uses, in memory. `fail` makes every call raise."""
+
+    def __init__(self, fail: bool = False) -> None:
+        self.hashes: dict[str, dict[str, str]] = {}
+        self.fail = fail
+        self.calls: list[str] = []
+
+    def _check(self, command: str) -> None:
+        self.calls.append(command)
+        if self.fail:
+            raise UpstashUnavailableError("down")
+
+    async def hmget(self, key: str, *fields: str) -> list[str | None]:
+        self._check("HMGET")
+        stored = self.hashes.get(key, {})
+        return [stored.get(f) for f in fields]
+
+    async def hset(self, key: str, mapping: dict[str, str]) -> int:
+        self._check("HSET")
+        self.hashes.setdefault(key, {}).update(mapping)
+        return len(mapping)
+
+    async def hkeys(self, key: str) -> list[str]:
+        self._check("HKEYS")
+        return list(self.hashes.get(key, {}))
+
+    async def hdel(self, key: str, *fields: str) -> int:
+        self._check("HDEL")
+        stored = self.hashes.get(key, {})
+        return sum(stored.pop(f, None) is not None for f in fields)
+
+    async def expire(self, key: str, seconds: int) -> None:
+        self._check("EXPIRE")
+
+
+@pytest.fixture
+def stored(monkeypatch: pytest.MonkeyPatch) -> _FakeHashRedis:
+    fake = _FakeHashRedis()
+    monkeypatch.setattr(mod, "get_redis", lambda: fake)
+    return fake
+
+
+class TestPersistedDocuments:
+    async def test_after_a_restart_the_documents_read_before_are_not_downloaded_again(
+        self, clock: _Clock, stored: _FakeHashRedis
+    ):
+        with respx.mock(assert_all_called=False) as mock:
+            mock.get(_FEED_URL).mock(return_value=_feed_response(ZONDA))
+            doc = _doc_route(mock, ZONDA)
+            first = await get_smn_alertas()
+            mod.reset_cache()  # a cold start: nothing in memory
+            second = await get_smn_alertas()
+
+        assert first.available is True and second.available is True
+        assert [a.tipo for a in second.alertas] == ["Viento Zonda"]
+        assert doc.call_count == 1
+
+    async def test_a_document_no_longer_listed_leaves_upstash(
+        self, clock: _Clock, stored: _FakeHashRedis
+    ):
+        with respx.mock(assert_all_called=False) as mock:
+            mock.get(_FEED_URL).mock(
+                side_effect=[_feed_response(ZONDA), _feed_response(SNOW_SEVERE)]
+            )
+            _doc_route(mock, ZONDA)
+            _doc_route(mock, SNOW_SEVERE)
+            await get_smn_alertas()
+            clock.advance(settings.cache_ttl_smn_alertas_seconds + 1)
+            await get_smn_alertas()
+
+        (saved,) = stored.hashes.values()
+        assert list(saved) == [_url(SNOW_SEVERE)]
+
+    async def test_a_stored_document_that_does_not_parse_is_downloaded_again(
+        self, clock: _Clock, stored: _FakeHashRedis
+    ):
+        stored.hashes[mod._STORED_DOCUMENTS_KEY] = {_url(ZONDA): "<not cap/>"}
+        with respx.mock(assert_all_called=False) as mock:
+            mock.get(_FEED_URL).mock(return_value=_feed_response(ZONDA))
+            doc = _doc_route(mock, ZONDA)
+            result = await get_smn_alertas()
+
+        assert result.available is True
+        assert doc.call_count == 1
+        assert stored.hashes[mod._STORED_DOCUMENTS_KEY][_url(ZONDA)].startswith("<?xml")
+
+    async def test_with_upstash_down_the_documents_are_downloaded_as_before(
+        self, clock: _Clock, monkeypatch: pytest.MonkeyPatch
+    ):
+        monkeypatch.setattr(mod, "get_redis", lambda: _FakeHashRedis(fail=True))
+        with respx.mock(assert_all_called=False) as mock:
+            mock.get(_FEED_URL).mock(return_value=_feed_response(ZONDA))
+            doc = _doc_route(mock, ZONDA)
+            result = await get_smn_alertas()
+
+        assert result.available is True
+        assert doc.call_count == 1
+
+    async def test_nothing_new_to_keep_means_no_writes(
+        self, clock: _Clock, stored: _FakeHashRedis
+    ):
+        with respx.mock(assert_all_called=False) as mock:
+            mock.get(_FEED_URL).mock(return_value=_feed_response(ZONDA))
+            _doc_route(mock, ZONDA)
+            await get_smn_alertas()
+            mod.reset_cache()
+            stored.calls.clear()
+            await get_smn_alertas()
+
+        assert stored.calls == ["HMGET"]

@@ -415,3 +415,41 @@ async def test_hgetall_with_an_unexpected_result_is_unavailable(redis: UpstashRe
         respx.post(f"{_URL}/").mock(return_value=_ok(result))
         with pytest.raises(UpstashUnavailableError):
             await redis.hgetall("alertas:metricas:2026-10-14")
+
+
+async def test_the_hash_commands_of_the_smn_documents_go_in_the_body(redis: UpstashRedis) -> None:
+    with respx.mock:
+        route = respx.post(f"{_URL}/").mock(return_value=_ok(["<a/>", None]))
+        assert await redis.hmget("h", "f1", "f2") == ["<a/>", None]
+        assert _body(route) == ["HMGET", "h", "f1", "f2"]
+        _assert_value_not_in_url(route)
+
+        route.mock(return_value=_ok(2))
+        assert await redis.hset("h", {"f1": "<a/>", "f2": "<b/>"}) == 2
+        assert _body(route) == ["HSET", "h", "f1", "<a/>", "f2", "<b/>"]
+        _assert_value_not_in_url(route)
+
+        route.mock(return_value=_ok(["f1"]))
+        assert await redis.hkeys("h") == ["f1"]
+        assert _body(route) == ["HKEYS", "h"]
+
+        route.mock(return_value=_ok(1))
+        assert await redis.hdel("h", "f1") == 1
+        assert _body(route) == ["HDEL", "h", "f1"]
+
+
+@pytest.mark.parametrize(
+    ("command", "result"),
+    [("hmget", ["<a/>"]), ("hmget", "x"), ("hmget", [1, None]), ("hkeys", None), ("hkeys", [1])],
+    ids=["hmget-wrong-length", "hmget-not-a-list", "hmget-not-text", "hkeys-null", "hkeys-not-text"],
+)
+async def test_hash_reads_with_an_unexpected_result_are_unavailable(
+    redis: UpstashRedis, command: str, result
+) -> None:
+    with respx.mock:
+        respx.post(f"{_URL}/").mock(return_value=_ok(result))
+        with pytest.raises(UpstashUnavailableError):
+            if command == "hmget":
+                await redis.hmget("h", "f1", "f2")
+            else:
+                await redis.hkeys("h")
