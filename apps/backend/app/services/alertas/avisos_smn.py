@@ -59,7 +59,12 @@ from app.services.alertas import suscripcion as svc
 from app.services.alertas.despacho import AVISO_SMN, AvisoSmn, PlanDeZona, ResumenEnvio, ResumenSmn
 from app.services.alertas.mensajes_smn import texto_aviso_smn
 from app.services.alertas.zonas import ZONAS, Zona
-from app.services.smn_alertas import ClaveDedupe, clave_dedupe, es_aviso_de_tormenta_notificable, get_smn_alertas
+from app.services.smn_alertas import (
+    ClaveDedupe,
+    clave_dedupe,
+    es_aviso_de_tormenta_notificable,
+    get_smn_alertas_en_corrida,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -312,7 +317,7 @@ async def evaluar_avisos_smn(
     vapid: despacho.ClaveVapid | None,
     reloj: Callable[[], datetime] | None = None,
     plazo: despacho.Plazo | None = None,
-    obtener_avisos: ObtenerAvisos = get_smn_alertas,
+    obtener_avisos: ObtenerAvisos = get_smn_alertas_en_corrida,
     omitir: Omision = se_omite_de_noche,
 ) -> ResultadoSmn:
     """Cross the SMN alerts in force with the zones that have subscribers and send the notifiable pairs through the

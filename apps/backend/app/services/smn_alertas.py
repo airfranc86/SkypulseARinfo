@@ -66,7 +66,7 @@ from types import MappingProxyType
 from typing import Final
 from urllib.parse import unquote, urljoin, urlsplit
 
-from httpx import Response
+from httpx import Response, TimeoutException
 from pydantic import ValidationError
 
 from app.core import usage_counter
@@ -121,6 +121,10 @@ _MAX_FEED_ITEMS: Final = 1000  # 332 listed on 2026-12-12, during storms
 # published something new. Without Upstash, or with it down, documents are downloaded as before.
 _STORED_DOCUMENTS_KEY: Final = "skypulse:smn_cap_documents:v1"
 _STORED_DOCUMENTS_TTL_SECONDS: Final = 48 * 3600
+# Passes over the documents a refresh may make. The SMN publishes about 300 documents per batch and one
+# pass of `_DOCUMENTS_BUDGET_SECONDS` reaches about 175 from Render; the alert run is allowed to make
+# more, a web request makes one (it must answer soon).
+_RUN_PASSES: Final = 3
 # Simultaneous CAP document downloads during a refresh.
 _MAX_CONCURRENT_DOCUMENTS: Final = 8
 # Time budget for the CAP document downloads of one refresh (a normal cold read takes ~1 s).
@@ -614,6 +618,28 @@ async def _store_documents(listed: tuple[str, ...], new: Mapping[str, bytes]) ->
         logger.warning("smn_alertas: documents not stored: %s", type(exc).__name__)
 
 
+async def _download_documents(guids: list[str], passes: int) -> _Downloads:
+    """`_fetch_documents`, then again for what is still missing, up to `passes` passes in all.
+
+    Stops early when everything arrived or the SMN answered 429 (more requests would be refused too).
+    """
+    fetched: dict[str, CapAlert] = {}
+    content_failures: dict[str, str] = {}
+    raw: dict[str, bytes] = {}
+    rate_limited = False
+    pending = list(guids)
+    for _ in range(max(1, passes)):
+        part = await _fetch_documents(pending)
+        fetched.update(part.fetched)
+        content_failures.update(part.content_failures)
+        raw.update(part.raw)
+        rate_limited = rate_limited or part.rate_limited
+        pending = [g for g in pending if g not in fetched and g not in content_failures]
+        if not pending or rate_limited:
+            break
+    return _Downloads(fetched, content_failures, rate_limited, raw)
+
+
 def _retry_delay(failures: int, rate_limited: bool) -> float:
     """Seconds to wait after `failures` consecutive refreshes that were not clean."""
     if rate_limited:
@@ -681,8 +707,16 @@ async def _read_feed(feed_url: str) -> FeedItems:
     Raises `CapParseError` when the last attempt is rejected too.
     """
     attempt = 1
+    timed_out = False
     while True:
-        body, origin = await _get_bytes(feed_url, _FEED_MAX_BYTES)
+        try:
+            body, origin = await _get_bytes(feed_url, _FEED_MAX_BYTES)
+        except TimeoutException:
+            if timed_out:
+                raise
+            timed_out = True  # a slow answer is asked once more; anything else goes straight up
+            await asyncio.sleep(_FEED_RETRY_PAUSE_SECONDS)
+            continue
         if _is_no_alerts_page(body):
             return FeedItems(guids=(), skipped=0)
         listed = _html_feed_items(body, feed_url)
@@ -709,7 +743,7 @@ async def _read_feed(feed_url: str) -> FeedItems:
         await asyncio.sleep(_FEED_RETRY_PAUSE_SECONDS)
 
 
-async def _refresh(previous: _FeedState) -> _FeedState:
+async def _refresh(previous: _FeedState, passes: int = 1) -> _FeedState:
     """Read the RSS and download the CAP documents not cached yet. Returns the new state."""
     attempt = _monotonic()
     feed_url = settings.smn_cap_feed_url
@@ -732,7 +766,7 @@ async def _refresh(previous: _FeedState) -> _FeedState:
     restored = await _restore_documents(to_fetch)
     cached.update(restored)
     to_fetch = [g for g in to_fetch if g not in restored]
-    downloads = await _fetch_documents(to_fetch)
+    downloads = await _download_documents(to_fetch, passes)
     await _store_documents(feed.guids, downloads.raw)
 
     for guid in downloads.fetched:
@@ -856,7 +890,7 @@ def peek_smn_alertas(
 
 
 async def get_smn_alertas(
-    lat: float | None = None, lon: float | None = None
+    lat: float | None = None, lon: float | None = None, *, passes: int = 1
 ) -> SmnAlertasResponse:
     """
     Active SMN alerts, optionally only those whose area contains (lat, lon).
@@ -870,8 +904,15 @@ async def get_smn_alertas(
 
     async with _cache_lock:
         if _refresh_due(_state, _monotonic()):
-            _state = await _refresh(_state)
+            _state = await _refresh(_state, passes)
         state = _state
         available = _is_available(state, _monotonic())
 
     return _respuesta(state, available, now, lat, lon)
+
+
+async def get_smn_alertas_en_corrida(
+    lat: float | None = None, lon: float | None = None
+) -> SmnAlertasResponse:
+    """`get_smn_alertas` for the alert run: a refresh may take several passes over the documents."""
+    return await get_smn_alertas(lat, lon, passes=_RUN_PASSES)

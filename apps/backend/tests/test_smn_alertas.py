@@ -1027,6 +1027,74 @@ class TestGetSmnAlertas:
         assert severe.call_count == 1
         assert snow_requests == 2
 
+    async def test_a_refresh_with_extra_passes_finishes_the_documents_the_first_one_left(
+        self, clock: _Clock, monkeypatch: pytest.MonkeyPatch
+    ):
+        monkeypatch.setattr(mod, "_DOCUMENTS_BUDGET_SECONDS", 0.2)
+        snow_requests = 0
+
+        async def slow_the_first_time(request: httpx.Request) -> httpx.Response:
+            nonlocal snow_requests
+            snow_requests += 1
+            if snow_requests == 1:
+                await asyncio.sleep(5)
+            return httpx.Response(200, content=_load(SNOW_SEVERE))
+
+        with respx.mock(assert_all_called=False) as mock:
+            mock.get(_FEED_URL).mock(
+                return_value=_feed_response(STORM_SEVERE, SNOW_SEVERE)
+            )
+            severe = _doc_route(mock, STORM_SEVERE)
+            mock.get(_url(SNOW_SEVERE)).mock(side_effect=slow_the_first_time)
+            result = await get_smn_alertas(passes=2)
+
+        assert result.available is True
+        assert [a.tipo for a in result.alertas] == ["Tormentas", "Nevadas"]
+        assert severe.call_count == 1  # the second pass asks only for what is missing
+        assert snow_requests == 2
+
+    async def test_extra_passes_stop_when_the_smn_says_too_many_requests(
+        self, clock: _Clock
+    ):
+        with respx.mock(assert_all_called=False) as mock:
+            mock.get(_FEED_URL).mock(return_value=_feed_response(ZONDA))
+            doc = mock.get(_url(ZONDA)).mock(return_value=httpx.Response(429))
+            result = await get_smn_alertas(passes=3)
+
+        assert result.available is False
+        assert doc.call_count == 1
+
+    def test_the_alert_run_reads_the_feed_with_extra_passes(self):
+        import inspect
+
+        from app.services.alertas.avisos_smn import evaluar_avisos_smn
+
+        default = inspect.signature(evaluar_avisos_smn).parameters["obtener_avisos"].default
+        assert default is mod.get_smn_alertas_en_corrida
+
+    # -- the index itself answers slowly ----------------------------------------------
+
+    async def test_an_index_that_times_out_once_is_asked_again(self, clock: _Clock):
+        with respx.mock(assert_all_called=False) as mock:
+            feed = mock.get(_FEED_URL).mock(
+                side_effect=[httpx.ReadTimeout("slow"), _feed_response(ZONDA)]
+            )
+            _doc_route(mock, ZONDA)
+            result = await get_smn_alertas()
+
+        assert result.available is True
+        assert feed.call_count == 2
+
+    async def test_an_index_that_times_out_twice_is_not_asked_a_third_time(
+        self, clock: _Clock
+    ):
+        with respx.mock(assert_all_called=False) as mock:
+            feed = mock.get(_FEED_URL).mock(side_effect=httpx.ReadTimeout("slow"))
+            result = await get_smn_alertas()
+
+        assert result.available is False
+        assert feed.call_count == 2
+
     async def test_the_next_refresh_retries_only_the_failed_document(
         self, clock: _Clock
     ):
@@ -1315,9 +1383,8 @@ class TestGetSmnAlertas:
             httpx.Response(503),
             httpx.Response(429),
             httpx.Response(302, headers={"location": "https://elsewhere.example/"}),
-            httpx.TimeoutException("timeout"),
-        ],
-        ids=["503", "429", "redirect", "timeout"],
+        ],  # a timeout is asked once more: see test_an_index_that_times_out_*
+        ids=["503", "429", "redirect"],
     )
     async def test_a_feed_that_never_arrived_is_not_asked_again(
         self, clock: _Clock, outcome: httpx.Response | Exception
