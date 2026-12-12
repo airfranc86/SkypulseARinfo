@@ -179,7 +179,34 @@ class UpstashRedis:
     async def delete(self, key: str) -> int:
         return await self._call_int("DEL", key)
 
-    # -- Hashes (los contadores diarios de las alertas, FRA-360) ---------------------------------
+    # -- Hashes (los contadores diarios de las alertas, FRA-360; los avisos del SMN, FRA-468) -----
+
+    async def hmget(self, key: str, *fields: str) -> list[str | None]:
+        """HMGET key field... Un valor por campo, en orden, None si falta. Otra forma de respuesta es un error."""
+        result = await self._call_body("HMGET", key, *fields)
+        if (
+            not isinstance(result, list)
+            or len(result) != len(fields)
+            or not all(value is None or isinstance(value, str) for value in result)
+        ):
+            logger.warning("upstash_call_failed command=HMGET exc_type=resultado_inesperado")
+            raise UpstashUnavailableError("resultado_inesperado")
+        return result
+
+    async def hset(self, key: str, mapping: dict[str, str]) -> int:
+        """HSET key field value ..., todos en un comando. Devuelve cuántos campos se crearon."""
+        return await self._call_int("HSET", key, *(part for pair in mapping.items() for part in pair))
+
+    async def hkeys(self, key: str) -> list[str]:
+        """HKEYS key. Una clave que no existe da una lista vacía."""
+        result = await self._call_body("HKEYS", key)
+        if not isinstance(result, list) or not all(isinstance(field, str) for field in result):
+            logger.warning("upstash_call_failed command=HKEYS exc_type=resultado_no_es_lista_de_textos")
+            raise UpstashUnavailableError("resultado_no_es_lista_de_textos")
+        return result
+
+    async def hdel(self, key: str, *fields: str) -> int:
+        return await self._call_int("HDEL", key, *fields)
 
     async def hincrby(self, key: str, field: str, delta: int) -> int:
         """HINCRBY key field delta, con el comando en el cuerpo. Atómico en el servidor: dos corridas que suman a la

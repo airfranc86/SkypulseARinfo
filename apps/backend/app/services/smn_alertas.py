@@ -72,6 +72,7 @@ from pydantic import ValidationError
 from app.core import usage_counter
 from app.core.config import settings
 from app.core.http_client import get_client
+from app.core.upstash import get_redis
 from app.schemas.smn_alertas import SmnAlerta, SmnAlertasResponse
 
 logger = logging.getLogger(__name__)
@@ -115,6 +116,11 @@ _FORMS_HOST: Final = "forms.smn.gob.ar"
 _FEED_MAX_BYTES: Final = 2 * 1024 * 1024
 # Cap on the RSS items we follow; more than this is treated as an incomplete read.
 _MAX_FEED_ITEMS: Final = 1000  # 332 listed on 2026-12-12, during storms
+# Parsed documents survive Render's cold starts in one Upstash hash (field = document URL, value =
+# its XML, read back through `parse_cap_alert`). One read per refresh, and writes only when the SMN
+# published something new. Without Upstash, or with it down, documents are downloaded as before.
+_STORED_DOCUMENTS_KEY: Final = "skypulse:smn_cap_documents:v1"
+_STORED_DOCUMENTS_TTL_SECONDS: Final = 48 * 3600
 # Simultaneous CAP document downloads during a refresh.
 _MAX_CONCURRENT_DOCUMENTS: Final = 8
 # Time budget for the CAP document downloads of one refresh (a normal cold read takes ~1 s).
@@ -510,6 +516,7 @@ class _Downloads:
     # timeout, 429, HTTP status, time budget) is transient and appears in neither mapping.
     content_failures: Mapping[str, str]
     rate_limited: bool
+    raw: Mapping[str, bytes] = field(default_factory=dict)  # the XML of each fetched document
 
 
 async def _fetch_documents(guids: list[str]) -> _Downloads:
@@ -523,6 +530,7 @@ async def _fetch_documents(guids: list[str]) -> _Downloads:
     semaphore = asyncio.Semaphore(_MAX_CONCURRENT_DOCUMENTS)
     fetched: dict[str, CapAlert] = {}
     content_failures: dict[str, str] = {}
+    raw: dict[str, bytes] = {}
     rate_limited = False
 
     async def one(guid: str) -> None:
@@ -533,6 +541,7 @@ async def _fetch_documents(guids: list[str]) -> _Downloads:
             try:
                 data, _ = await _get_bytes(guid, settings.smn_cap_document_max_bytes)
                 fetched[guid] = parse_cap_alert(data)
+                raw[guid] = data
             except RateLimitedError:
                 rate_limited = True
             except CapParseError as exc:  # size cap, DTD/NUL, malformed or unusable CAP
@@ -556,7 +565,53 @@ async def _fetch_documents(guids: list[str]) -> _Downloads:
             len(fetched) + len(content_failures),
             len(guids),
         )
-    return _Downloads(dict(fetched), dict(content_failures), rate_limited)
+    return _Downloads(dict(fetched), dict(content_failures), rate_limited, dict(raw))
+
+
+async def _restore_documents(guids: list[str]) -> dict[str, CapAlert]:
+    """The listed documents kept in Upstash by an earlier run. Any failure means "none"."""
+    redis = get_redis()
+    if redis is None or not guids:
+        return {}
+    try:
+        values = await redis.hmget(_STORED_DOCUMENTS_KEY, *guids)
+    except Exception as exc:  # noqa: BLE001 - Upstash down or odd answer: download as before
+        logger.warning("smn_alertas: stored documents unavailable: %s", type(exc).__name__)
+        return {}
+    restored: dict[str, CapAlert] = {}
+    for guid, text in zip(guids, values):
+        if not isinstance(text, str):
+            continue
+        try:
+            restored[guid] = parse_cap_alert(text.encode("utf-8"))
+        except (CapParseError, UnicodeError):
+            continue  # downloaded again, and the stored copy is replaced
+    if restored:
+        logger.info("smn_alertas: %d documents restored from Upstash", len(restored))
+    return restored
+
+
+async def _store_documents(listed: tuple[str, ...], new: Mapping[str, bytes]) -> None:
+    """Keep the documents just downloaded and drop the ones no longer listed. Never raises."""
+    redis = get_redis()
+    if redis is None or not new:
+        return
+    mapping: dict[str, str] = {}
+    for guid, data in new.items():
+        try:
+            mapping[guid] = data.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+    listed_now = set(listed)
+    try:
+        if mapping:
+            await redis.hset(_STORED_DOCUMENTS_KEY, mapping)
+        stale = [g for g in await redis.hkeys(_STORED_DOCUMENTS_KEY) if g not in listed_now]
+        if stale:
+            await redis.hdel(_STORED_DOCUMENTS_KEY, *stale)
+        await redis.expire(_STORED_DOCUMENTS_KEY, _STORED_DOCUMENTS_TTL_SECONDS)
+    except Exception as exc:  # noqa: BLE001 - the next cold start downloads them again
+        logger.warning("smn_alertas: documents not stored: %s", type(exc).__name__)
 
 
 def _retry_delay(failures: int, rate_limited: bool) -> float:
@@ -674,7 +729,11 @@ async def _refresh(previous: _FeedState) -> _FeedState:
     quarantined = {g for g, n in counts.items() if n >= threshold}
     cached = {g: previous.entries[g] for g in feed.guids if g in previous.entries}
     to_fetch = [g for g in feed.guids if g not in cached and g not in quarantined]
+    restored = await _restore_documents(to_fetch)
+    cached.update(restored)
+    to_fetch = [g for g in to_fetch if g not in restored]
     downloads = await _fetch_documents(to_fetch)
+    await _store_documents(feed.guids, downloads.raw)
 
     for guid in downloads.fetched:
         counts.pop(guid, None)
