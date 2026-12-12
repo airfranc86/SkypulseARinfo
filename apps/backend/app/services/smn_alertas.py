@@ -64,7 +64,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from types import MappingProxyType
 from typing import Final
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 from httpx import Response
 from pydantic import ValidationError
@@ -102,14 +102,19 @@ _NO_ALERTS_MARKERS: Final = (
     b"<title>RSS CAP SMN</title>",
     b"No se han emitido Avisos Meteorologicos en la REPUBLICA ARGENTINA",
 )
+# Where the CAP documents live; the HTML page also links styles and itself.
+_DOCUMENTS_PATH_PREFIX: Final = "/feeds/CAP/"
 # The only origin followed besides the feed's own: where the heat wave documents live.
 _HEAT_HOST: Final = "www3.smn.gob.ar"
 _HEAT_PATH_PREFIX: Final = "/feeds/CAP/"
+# Also lists heat wave documents (2026-12-12), but its https answered 522; the feed origin
+# serves the same paths, so they are read from there.
+_FORMS_HOST: Final = "forms.smn.gob.ar"
 
 # Cap on the RSS body (62 KB / 92 items on 2026-10-06; ~30x headroom).
 _FEED_MAX_BYTES: Final = 2 * 1024 * 1024
 # Cap on the RSS items we follow; more than this is treated as an incomplete read.
-_MAX_FEED_ITEMS: Final = 300
+_MAX_FEED_ITEMS: Final = 1000  # 332 listed on 2026-12-12, during storms
 # Simultaneous CAP document downloads during a refresh.
 _MAX_CONCURRENT_DOCUMENTS: Final = 8
 # Time budget for the CAP document downloads of one refresh (a normal cold read takes ~1 s).
@@ -363,6 +368,13 @@ def _document_url(url: str, feed_url: str) -> str | None:
         return url
     if (
         candidate.scheme in ("http", "https")
+        and candidate.netloc == _FORMS_HOST
+        and candidate.path.startswith(_HEAT_PATH_PREFIX)
+        and ".." not in unquote(candidate.path)
+    ):
+        return candidate._replace(scheme=base.scheme, netloc=base.netloc).geturl()
+    if (
+        candidate.scheme in ("http", "https")
         and candidate.netloc == _HEAT_HOST
         and candidate.path.startswith(_HEAT_PATH_PREFIX)
         and ".." not in unquote(candidate.path)
@@ -582,6 +594,31 @@ def _is_no_alerts_page(body: bytes) -> bool:
     ) and not _REJECTED_LINK.search(body)
 
 
+def _html_feed_items(body: bytes, feed_url: str) -> FeedItems | None:
+    """The CAP documents linked by the SMN's HTML page, or None if this is not that page or it links none.
+
+    While there are alerts, the HTML variant of the index (see `_is_no_alerts_page`) lists the
+    same documents as the RSS (331 links on 2026-12-11). Only documents under
+    `_DOCUMENTS_PATH_PREFIX` that `_document_url` would follow are kept.
+    """
+    if _NO_ALERTS_MARKERS[0] not in body:
+        return None
+    guids: dict[str, None] = {}
+    skipped = 0
+    for href, bare in _REJECTED_LINK.findall(body):
+        url = _document_url(urljoin(feed_url, (href or bare).decode("utf-8", "replace")), feed_url)
+        path = unquote(urlsplit(url).path) if url else ""
+        if not (path.startswith(_DOCUMENTS_PATH_PREFIX) and path.endswith(".xml") and ".." not in path):
+            continue
+        if url in guids:
+            continue
+        if len(guids) >= _MAX_FEED_ITEMS:
+            skipped += 1
+            continue
+        guids[url] = None
+    return FeedItems(guids=tuple(guids), skipped=skipped) if guids else None
+
+
 async def _read_feed(feed_url: str) -> FeedItems:
     """Read the RSS index, asking again while what downloads is not the feed.
 
@@ -593,6 +630,10 @@ async def _read_feed(feed_url: str) -> FeedItems:
         body, origin = await _get_bytes(feed_url, _FEED_MAX_BYTES)
         if _is_no_alerts_page(body):
             return FeedItems(guids=(), skipped=0)
+        listed = _html_feed_items(body, feed_url)
+        if listed is not None:
+            logger.info("smn_alertas: feed read from the HTML page: %d documents", len(listed.guids))
+            return listed
         try:
             return parse_feed_items(body, feed_url)
         except CapParseError:
