@@ -486,6 +486,27 @@ class TestParseFeedItems:
         assert feed.guids == (_url(ZONDA), f"https://{_HEAT_PATH}")
         assert feed.skipped == 0
 
+    @pytest.mark.parametrize("scheme", ["http", "https"])
+    def test_heatwave_documents_on_forms_are_read_from_the_feed_origin(self, scheme: str):
+        # forms.smn.gob.ar answered 522 over https on 2026-12-12; the feed origin serves the same path.
+        path = "/feeds/CAP/oladecalor/87007_cap_es.xml"
+        feed = parse_feed_items(_rss(f"{scheme}://forms.smn.gob.ar{path}"), _FEED_URL)
+        assert feed.guids == (f"https://ssl.smn.gob.ar{path}",)
+        assert feed.skipped == 0
+
+    @pytest.mark.parametrize(
+        "foreign",
+        [
+            "http://forms.smn.gob.ar/other/x.xml",
+            "http://forms.smn.gob.ar/feeds/CAP/%2e%2e/%2e%2e/admin",
+            "http://forms.smn.gob.ar.evil.example/feeds/CAP/x.xml",
+        ],
+    )
+    def test_forms_urls_outside_the_cap_folder_are_skipped(self, foreign: str):
+        feed = parse_feed_items(_rss(_url(ZONDA), foreign), _FEED_URL)
+        assert feed.guids == (_url(ZONDA),)
+        assert feed.skipped == 1
+
     @pytest.mark.parametrize(
         "foreign",
         [
@@ -1211,6 +1232,36 @@ class TestGetSmnAlertas:
             result = await get_smn_alertas()
 
         assert result.available is False
+
+    # -- the HTML page that lists the alerts (seen on 2026-12-11) ------------------------
+
+    async def test_the_html_page_with_alerts_is_read_from_its_document_links(
+        self, clock: _Clock
+    ):
+        links = [
+            _url(ZONDA),
+            "/feeds/CAP/xml_generados/" + SNOW_SEVERE,  # relative to the feed origin
+            _url(ZONDA),  # repeated
+            "https://ssl.smn.gob.ar/CAP/estilo_ar.xsl",  # not a document
+            "https://elsewhere.example/feeds/CAP/xml_generados/x.xml",  # foreign host
+            "/feeds/CAP/../CAP/AR.php",  # climbs out of the documents folder
+        ]
+        body = _NO_ALERTS_BODY.replace(
+            b"</body>",
+            b"".join(b'<a href="%s">ver</a>' % link.encode() for link in links) + b"</body>",
+        ).replace(b"No se han emitido", b"Se han emitido")
+        with respx.mock(assert_all_called=False) as mock:
+            feed = mock.get(_FEED_URL).mock(return_value=_no_alerts_page(body))
+            _doc_route(mock, ZONDA)
+            _doc_route(mock, SNOW_SEVERE)
+            result = await get_smn_alertas()
+
+        assert result.available is True
+        assert len(result.alertas) == 2
+        assert feed.call_count == 1
+
+    def test_the_item_cap_covers_the_332_documents_seen_on_2026_12_12(self):
+        assert mod._MAX_FEED_ITEMS >= 332
 
     # -- the index arrives but is not the feed: ask again at once ---------------------
 
