@@ -1852,3 +1852,90 @@ class TestPersistedDocuments:
             await get_smn_alertas()
 
         assert stored.calls == ["HMGET"]
+
+
+# ---------------------------------------------------------------------------
+# One alert, published once per zone (FRA-472, A1: 274 listed, 37 distinct on 2026-12-12)
+# ---------------------------------------------------------------------------
+
+_ONSET = "<onset>2026-10-07T09:00:00-03:00</onset>"
+_EXPIRES = "<expires>2026-10-07T20:59:59-03:00</expires>"
+
+
+def _copy(*replacements: tuple[str, str]) -> bytes:
+    return _variant(STORM_CORDOBA, *replacements)
+
+
+async def _read_copies(bodies: list[bytes], point: tuple[float, float] | None = CORDOBA):
+    names = [f"CAP_20261006090946_Copia_alertas_alertas_{i}.xml" for i in range(len(bodies))]
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get(_FEED_URL).mock(return_value=_feed_response(*names))
+        for name, body in zip(names, bodies):
+            _doc_route(mock, name, body)
+        return await (get_smn_alertas(*point) if point else get_smn_alertas())
+
+
+class TestDuplicateAlerts:
+    async def test_identical_copies_are_one_alert(self, clock: _Clock):
+        result = await _read_copies([_copy(), _copy()])
+        assert len(result.alertas) == 1
+
+    async def test_copies_without_a_point_are_one_alert_too(self, clock: _Clock):
+        result = await _read_copies([_copy()] * 12, point=None)
+        assert len(result.alertas) == 1
+
+    async def test_copies_one_second_apart_are_one_alert_with_the_earliest_start(
+        self, clock: _Clock
+    ):
+        late = _copy((_ONSET, "<onset>2026-10-07T09:00:01-03:00</onset>"))
+        result = await _read_copies([late, _copy()])
+        (alert,) = result.alertas
+        assert alert.fecha_desde == datetime(2026, 10, 7, 9, 0, 0, tzinfo=_AR)
+
+    @pytest.mark.parametrize(
+        "different",
+        [
+            _copy(("<description>El ", "<description>Otro texto. El ")),
+            _copy(("<severity>Moderate</severity>", "<severity>Severe</severity>")),
+            _copy((_EXPIRES, "<expires>2026-10-07T21:10:00-03:00</expires>")),
+            _copy((_ONSET, "<onset>2026-10-07T09:05:00-03:00</onset>")),
+            _copy(("<event>Tormentas</event>", "<event>Lluvias</event>")),
+        ],
+        ids=["description", "level", "end", "start", "type"],
+    )
+    async def test_alerts_that_differ_stay_separate(self, clock: _Clock, different: bytes):
+        result = await _read_copies([_copy(), different])
+        assert len(result.alertas) == 2
+
+    async def test_the_order_of_first_appearance_is_kept(self, clock: _Clock):
+        other = _copy(("<event>Tormentas</event>", "<event>Lluvias</event>"))
+        result = await _read_copies([_copy(), other, _copy()])
+        assert [a.tipo for a in result.alertas] == ["Tormentas", "Lluvias"]
+
+    async def test_merged_copies_join_their_areas_without_repeating_anything(
+        self, clock: _Clock
+    ):
+        def with_area(name: str, code: str) -> bytes:
+            return _copy(
+                (
+                    "<areaDesc></areaDesc>",
+                    f"<areaDesc>{name}</areaDesc><geocode><valueName>SAME</valueName>"
+                    f"<value>{code}</value></geocode>",
+                )
+            )
+
+        result = await _read_copies(
+            [with_area("Capital", "X1"), with_area("Colon", "X2"), with_area("Capital", "X1")]
+        )
+        (alert,) = result.alertas
+        assert alert.area is not None
+        assert alert.area.descripcion == "Capital; Colon"
+        assert [(c.nombre, c.valor) for c in alert.area.codigos] == [("SAME", "X1"), ("SAME", "X2")]
+
+    async def test_a_copy_without_area_does_not_erase_the_one_that_has_it(
+        self, clock: _Clock
+    ):
+        with_area = _copy(("<areaDesc></areaDesc>", "<areaDesc>Capital</areaDesc>"))
+        result = await _read_copies([_copy(), with_area])
+        (alert,) = result.alertas
+        assert alert.area is not None and alert.area.descripcion == "Capital"

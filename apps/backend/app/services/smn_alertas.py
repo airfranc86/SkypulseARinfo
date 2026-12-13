@@ -54,6 +54,7 @@ Design:
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import re
 import time
@@ -61,7 +62,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import MappingProxyType
 from typing import Final
 from urllib.parse import unquote, urljoin, urlsplit
@@ -888,13 +889,60 @@ def _is_available(state: _FeedState, now: float) -> bool:
     return now - state.last_feed_ok <= limit
 
 
+def _to_minute(moment: datetime | None) -> datetime | None:
+    """`moment` rounded to the nearest minute: the SMN ends alerts at :59:59 and often emits copies a second apart."""
+    if moment is None:
+        return None
+    return (moment + timedelta(seconds=30)).replace(second=0, microsecond=0)
+
+
+def _same_alert(alerta: SmnAlerta) -> tuple[object, ...]:
+    """What makes two published documents the same alert: the SMN publishes one document per zone, same text."""
+    digest = hashlib.sha256(alerta.descripcion.encode("utf-8")).hexdigest()
+    return (
+        alerta.nivel,
+        alerta.tipo,
+        _to_minute(alerta.fecha_desde),
+        _to_minute(alerta.fecha_hasta),
+        digest,
+    )
+
+
+def _merge_areas(first: SmnArea | None, second: SmnArea | None) -> SmnArea | None:
+    """Both areas in one: descriptions joined with "; " and geocodes concatenated, nothing repeated."""
+    if first is None or second is None:
+        return first or second
+    names = dict.fromkeys(
+        part
+        for area in (first, second)
+        for part in (area.descripcion or "").split("; ")
+        if part
+    )
+    codes = dict.fromkeys((c.nombre, c.valor) for area in (first, second) for c in area.codigos)
+    return SmnArea(
+        descripcion="; ".join(names) or None,
+        codigos=[SmnGeocode(nombre=n, valor=v) for n, v in codes],
+    )
+
+
+def _merge_copies(kept: SmnAlerta, other: SmnAlerta) -> SmnAlerta:
+    """The alert once: the earliest start of the copies and the union of their areas."""
+    starts = [m for m in (kept.fecha_desde, other.fecha_desde) if m is not None]
+    return kept.model_copy(
+        update={
+            "fecha_desde": min(starts) if starts else None,
+            "area": _merge_areas(kept.area, other.area),
+        }
+    )
+
+
 def _select_alerts(
     entries: Mapping[str, CapAlert],
     now: datetime,
     lat: float | None,
     lon: float | None,
 ) -> list[SmnAlerta]:
-    selected: list[SmnAlerta] = []
+    selected: dict[tuple[object, ...], SmnAlerta] = {}
     for entry in entries.values():
         if entry.status.lower() != "actual":
             continue
@@ -904,8 +952,9 @@ def _select_alerts(
         if lat is not None and lon is not None:
             if not any(point_in_polygon(lat, lon, poly) for poly in entry.polygons):
                 continue
-        selected.append(entry.alerta)
-    return selected
+        key = _same_alert(entry.alerta)
+        selected[key] = _merge_copies(selected[key], entry.alerta) if key in selected else entry.alerta
+    return list(selected.values())
 
 
 def _respuesta(
