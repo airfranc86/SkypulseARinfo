@@ -96,9 +96,11 @@ class Settings(BaseSettings):
     # Último dato bueno de Open-Meteo en Upstash Redis (sin URL/token de Upstash queda apagado). El "ahora" y
     # la niebla duran poco (un "ahora" de muchas horas engaña); el pronóstico, más. La escritura se limita a
     # una por clave cada `write_interval` por proceso para cuidar el presupuesto de comandos del plan gratis.
-    # 6 h y no más: el "Actualizado HH:MM" de la web sale de la hora de armado de la respuesta, así que una
-    # copia muy vieja pasaría por actual (la edad real del pronóstico llegará en otro cambio).
-    openmeteo_last_good_ttl_forecast_seconds: int = 21600    # 6 horas — pronóstico diario y horario
+    # 24 h para el pronóstico (FRA-468): con 6 h, tras un rato sin visitas y un arranque en frío del plan
+    # gratis no quedaba copia y el primer 429 de Open-Meteo era un 503. La respuesta ya trae la edad real
+    # (`forecast_fetched_at`) y la web avisa cuando el pronóstico es viejo; el "ahora" del dashboard sale
+    # de esta serie si `current` no responde. Las escrituras no cambian (una por clave cada 30 min).
+    openmeteo_last_good_ttl_forecast_seconds: int = 86400    # 24 horas — pronóstico diario y horario
     openmeteo_last_good_ttl_current_seconds: int = 10800     # 3 horas — "ahora" y niebla
     openmeteo_last_good_write_interval_seconds: float = 1800.0  # 30 minutos entre escrituras de una clave
     openmeteo_last_good_timeout_seconds: float = 2.0         # tope de cada lectura/escritura a Redis

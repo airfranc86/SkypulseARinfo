@@ -549,7 +549,7 @@ def _store(redis: FakeRedis, clock: FakeClock, wall: FakeWall | None = None, **o
 
 def test_default_budgets_and_ttls() -> None:
     fields = Settings.model_fields
-    assert fields["openmeteo_last_good_ttl_forecast_seconds"].default == 21600   # 6 h
+    assert fields["openmeteo_last_good_ttl_forecast_seconds"].default == 86400   # 24 h
     assert fields["openmeteo_last_good_ttl_current_seconds"].default == 10800    # 3 h
     assert fields["openmeteo_last_good_writes_per_minute"].default == 60
 

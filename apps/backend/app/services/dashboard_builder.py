@@ -21,11 +21,18 @@ from app.schemas.weather import (
     HourlyConsensusSchema,
     HourlyEntrySchema,
     RainForecastSchema,
+    SourceMeta,
     WeatherCurrentResponse,
 )
-from app.services.calculators import compute_convective_risk
+from app.services.calculators import compute_convective_risk, compute_sensacion_termica
 from app.services.daily_anchor import compute_day, select_models
-from app.services.hourly_slots import at, next_hour_index, three_hour_slots, upcoming_slots
+from app.services.hourly_slots import (
+    at,
+    nearest_hour_index,
+    next_hour_index,
+    three_hour_slots,
+    upcoming_slots,
+)
 from app.services.openmeteo import (
     HourlyForecastExt,
     MultiModelDailyData,
@@ -60,6 +67,66 @@ _DEPRECATED_CONFIDENCE_LABEL: Literal["ALTA"] = "ALTA"
 # ---------------------------------------------------------------------------
 # "Ahora" del dashboard (FRA-320): insumos del modelo para la mezcla con el METAR
 # ---------------------------------------------------------------------------
+
+# Distancia máxima entre `now` y la hora del pronóstico que se usa como "ahora" de respaldo. Más lejos,
+# la serie no cubre el momento actual (una copia guardada que ya terminó) y no se inventa un valor.
+_FORECAST_NOW_MAX_GAP = timedelta(minutes=90)
+
+
+def current_from_forecast(
+    lat: float,
+    lon: float,
+    om_hourly: HourlyForecastExt | None,
+    now: datetime,
+) -> WeatherCurrentResponse | None:
+    """El "ahora" sacado del pronóstico horario, para cuando Open-Meteo `current` no responde (FRA-468).
+
+    Toma la hora de la serie más cercana a `now`. Siempre sale marcado como viejo (`stale=True`) y con
+    `observed_at` = cuándo se trajo ese pronóstico, así el frontend muestra su antigüedad real ("hace
+    5 h") y no la de la hora en punto. None si no hay serie, si ninguna hora queda a menos de
+    `_FORECAST_NOW_MAX_GAP` de `now` o si la hora elegida no trae temperatura.
+    """
+    if om_hourly is None:
+        return None
+    index = nearest_hour_index(om_hourly, now)
+    if index is None:
+        return None
+    gap_s = abs(om_hourly.timestamps[index] - now.timestamp())
+    if gap_s > _FORECAST_NOW_MAX_GAP.total_seconds():
+        return None
+    temp_c = at(om_hourly.temps_c, index)
+    if temp_c is None:
+        return None
+
+    humidity = at(om_hourly.humidities, index)
+    wind_speed = at(om_hourly.wind_speeds, index)
+    wind_dir = at(om_hourly.wind_dirs_deg, index)
+    meta = SourceMeta(
+        source="openmeteo",
+        reason="forecast_fallback",
+        station=None,
+        # Una copia guardada antes de que existiera `fetched_at` no tiene edad: queda `observed_at=None`
+        # (edad desconocida) y no se finge que es de recién.
+        fetched_at=om_hourly.fetched_at or now,
+        cache_hit=True,
+        stale=True,
+        observed_at=om_hourly.fetched_at,
+    )
+    return WeatherCurrentResponse(
+        lat=lat,
+        lon=lon,
+        temp_c=temp_c,
+        feels_like_c=compute_sensacion_termica(temp_c, humidity, wind_speed).feels_like_c,
+        humidity=humidity,
+        wind_speed_kmh=wind_speed,
+        wind_dir_deg=wind_dir,
+        wind_dir_cardinal=degrees_to_cardinal(wind_dir) if wind_dir is not None else None,
+        precip_1h_mm=model_precip_current_hour(om_hourly, now),
+        cloud_cover=at(om_hourly.cloud_covers, index),
+        weather_code=at(om_hourly.weather_codes, index),
+        meta=meta,
+    )
+
 
 def current_observed_at(current: WeatherCurrentResponse) -> datetime | None:
     """Hora real del dato: la de la estación SMN o la `current.time` de Open-Meteo."""
