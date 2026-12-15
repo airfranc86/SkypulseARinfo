@@ -40,12 +40,13 @@ from app.services.dashboard_builder import (
     build_7d_forecast,
     build_hourly_schema,
     build_rain_forecast,
+    current_from_forecast,
     current_observed_at,
     model_current_gust,
     model_precip_current_hour,
 )
 from app.services.metar_observation import MetarSelection, get_nearest_metar_observation
-from app.services.hourly_slots import current_temp_850
+from app.services.hourly_slots import at, current_temp_850
 from app.services.weather_aggregator import aggregate_current
 from app.services.openmeteo import (
     DASHBOARD_HOURLY_DAYS,
@@ -155,17 +156,29 @@ async def get_dashboard(
         return_exceptions=True,
     )
 
-    # current es obligatorio
-    if isinstance(current, Exception):
-        logger.error("aggregate_current falló en /dashboard: %s", current)
-        raise HTTPException(status_code=503, detail="current_unavailable")
-
     # Serie horaria del dashboard: best_match con ECMWF encima. Todo lo que sigue la consume ya mezclada
     # (tira, lluvia de hoy, riesgo convectivo, lluvia actual del METAR, 850 hPa).
     om_hourly_data: HourlyForecastExt | None = _dashboard_hourly(
         om_hourly if not isinstance(om_hourly, Exception) else None,
         om_hourly_ecmwf,
     )
+
+    # current es obligatorio, pero si Open-Meteo `current` no respondió (429 tras un arranque en frío,
+    # caída) el "ahora" sale de la hora más cercana del pronóstico horario guardado, marcado como
+    # viejo y con su antigüedad real, en vez de un 503 (FRA-468).
+    from_forecast = False
+    if isinstance(current, Exception):
+        fallback = current_from_forecast(lat, lon, om_hourly_data, now)
+        if fallback is None:
+            logger.error("aggregate_current falló en /dashboard y no hay pronóstico horario: %s", current)
+            raise HTTPException(status_code=503, detail="current_unavailable")
+        logger.warning(
+            "aggregate_current falló en /dashboard (%s): el ahora sale del pronóstico de %s",
+            current, fallback.meta.fetched_at,
+        )
+        usage_counter.record("dashboard_current_from_forecast")
+        current = fallback
+        from_forecast = True
 
     # Sin el pronóstico diario no hay dashboard: antes se sintetizaba desde Windy, pero esos datos
     # vienen mezclados al azar. Un error honesto vale más que un pronóstico falso.
@@ -176,12 +189,14 @@ async def get_dashboard(
     # Referencia: el ancla ECMWF (GFS si falta), elegida por clave y no por posición, para
     # sunrise/sunset/daylight y UV (FRA-322).
     ref_daily: DailyForecastDataExt = select_models(daily_multi.models, "consensus").anchor
+    # Índice de hoy en la serie diaria. Con una copia guardada que cruzó la medianoche, [0] ya es ayer.
+    today_idx = _today_index(ref_daily.dates, now)
 
     # =========================================================================
     # Determinar is_day con sunrise/sunset del pronóstico
     # =========================================================================
-    sunrise_today = ref_daily.sunrise[0] if ref_daily.sunrise else ""
-    sunset_today = ref_daily.sunset[0] if ref_daily.sunset else ""
+    sunrise_today = at(ref_daily.sunrise, today_idx) or ""
+    sunset_today = at(ref_daily.sunset, today_idx) or ""
     is_day_now = True
 
     try:
@@ -208,7 +223,7 @@ async def get_dashboard(
             icon = icon_from_text
 
     # UV: del primer día del pronóstico (Open-Meteo, único origen disponible)
-    uv_index = ref_daily.uv_max[0] if ref_daily.uv_max else None
+    uv_index = at(ref_daily.uv_max, today_idx)
 
     current_detailed = CurrentDetailedSchema(
         temp_c=current.temp_c,
@@ -227,6 +242,7 @@ async def get_dashboard(
         wind_intensity=wind_intensity_tier(current.wind_speed_kmh),
         stale=current.meta.stale,
         wind_gust_kmh=model_current_gust(current, om_current),
+        from_forecast=from_forecast,
     )
     current_detailed = _blend_with_metar(
         current_detailed, current, metar,
@@ -237,7 +253,8 @@ async def get_dashboard(
     # =========================================================================
     # DayArcSchema
     # =========================================================================
-    daylight_sec = float(ref_daily.daylight_seconds[0]) if ref_daily.daylight_seconds else 0.0
+    daylight_today = at(ref_daily.daylight_seconds, today_idx)
+    daylight_sec = float(daylight_today) if daylight_today is not None else 0.0
     _h_total = int(daylight_sec // 3600)
     _m_total = int((daylight_sec % 3600) // 60)
     daylight_label = f"{_h_total}h {_m_total:02d}m de luz"
@@ -263,10 +280,8 @@ async def get_dashboard(
             daylight_label = f"Quedan {h}h {m:02d}m de luz" if h > 0 else f"Quedan {m}m de luz"
         else:
             # Es de noche (post-sunset). Mostrar cuánto falta para el amanecer.
-            # El índice [1] del pronóstico diario es el sunrise de mañana.
-            tomorrow_sr_str = (
-                ref_daily.sunrise[1] if ref_daily.sunrise and len(ref_daily.sunrise) > 1 else None
-            )
+            # El índice siguiente al de hoy en el pronóstico diario es el sunrise de mañana.
+            tomorrow_sr_str = at(ref_daily.sunrise, today_idx + 1)
             if tomorrow_sr_str:
                 try:
                     sr_tomorrow = _parse_ar_dt(tomorrow_sr_str)
@@ -403,6 +418,15 @@ def _dashboard_hourly(
     logger.info("dashboard_hourly_ecmwf_fallback reason=%s", reason)
     usage_counter.record("open_meteo_hourly_ecmwf_fallback")
     return base
+
+
+def _today_index(dates: list[str], now: datetime) -> int:
+    """Índice de hoy (hora argentina) en las fechas ISO del pronóstico diario; 0 si no aparece."""
+    today = now.astimezone(AR_TZ).date().isoformat()
+    try:
+        return dates.index(today)
+    except ValueError:
+        return 0
 
 
 def _get_weather_code_from_current(current: WeatherCurrentResponse) -> int | None:

@@ -301,14 +301,16 @@ async def test_dashboard_rain_today_shape(async_client: AsyncClient):
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_dashboard_503_when_current_fails(async_client: AsyncClient):
+async def test_dashboard_503_when_current_fails_and_there_is_no_hourly_forecast(async_client: AsyncClient):
+    """Sin `current` y sin serie horaria no hay "ahora" de respaldo: 503 (con serie, ver
+    test_dashboard_current_from_forecast.py)."""
     from fastapi import HTTPException
 
     with (
         patch("app.routers.weather.aggregate_current", new_callable=AsyncMock,
               side_effect=HTTPException(status_code=503, detail="all_sources_unavailable")),
         patch("app.routers.weather.get_multi_model_daily", new_callable=AsyncMock, return_value=_make_multi_model()),
-        patch("app.routers.weather.get_hourly_forecast_ext", new_callable=AsyncMock, return_value=_make_hourly()),
+        patch("app.routers.weather.get_hourly_forecast_ext", new_callable=AsyncMock, return_value=None),
     ):
         response = await async_client.get("/api/weather/dashboard?lat=-31.4&lon=-64.2")
 

@@ -561,7 +561,7 @@ async def test_forecast_values_use_the_long_ttl_and_come_back_after_a_restart(wo
     first = await om_module.get_daily_forecast_ext(-31.4, -64.2)
     await om_module._CACHE_FORECAST.flush_persistence()
     (key,) = _persisted_keys(world.fake)
-    assert world.fake.ttls[key] == settings.openmeteo_last_good_ttl_forecast_seconds == 21600
+    assert world.fake.ttls[key] == settings.openmeteo_last_good_ttl_forecast_seconds == 86400
 
     _restart(om_module._CACHE_FORECAST)
     _rate_limited(world)

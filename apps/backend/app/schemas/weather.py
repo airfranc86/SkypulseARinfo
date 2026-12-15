@@ -14,6 +14,9 @@ SourceReason = Literal[
     "smn_unavailable",
     "smn_missing_fields",
     "smn_disabled",
+    # Open-Meteo `current` no respondió (429, caída) y el "ahora" del dashboard sale de la hora más
+    # cercana del pronóstico horario guardado (FRA-468).
+    "forecast_fallback",
 ]
 
 
@@ -322,6 +325,9 @@ class CurrentDetailedSchema(BaseModel):
     model_temp_c: float | None = None             # temperatura del modelo, solo con source="metar"
     source_reason: MetarReason | None = None
     notices: list[CurrentNotice] = Field(default_factory=list)
+    # True cuando Open-Meteo `current` no respondió y el "ahora" sale del pronóstico horario guardado
+    # (FRA-468). Viene con `stale=True` y `observed_at` = cuándo se trajo ese pronóstico.
+    from_forecast: bool = False
 
 
 class HourlyConsensusSchema(BaseModel):

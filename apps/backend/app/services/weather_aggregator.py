@@ -106,7 +106,9 @@ async def _openmeteo_response(
 
     # Un 200 sin ninguna lectura se trata como ausencia de datos.
     if om is None or not _has_readings(om):
-        logger.error("Ambas fuentes no disponibles para (%s, %s)", lat, lon)
+        # warning y no error: /current responde 503 (Sentry ya lo registra como HTTPException) y /dashboard
+        # cae al pronóstico horario guardado (FRA-468). Un error acá duplicaba cada 429 en Sentry.
+        logger.warning("Ambas fuentes no disponibles para (%s, %s)", lat, lon)
         raise HTTPException(status_code=503, detail="all_sources_unavailable")
 
     # `stale` mide la edad de NUESTRO dato (fetched_at), no la hora que reporta Open-Meteo.
