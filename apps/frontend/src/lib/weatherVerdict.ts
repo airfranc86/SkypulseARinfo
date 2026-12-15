@@ -162,6 +162,20 @@ export function rainWindowsByDate(entries: HourlyEntry[]): Record<string, string
   return out
 }
 
+/**
+ * La ráfaga más fuerte de cada día, solo cuando pasa GUST_KMH: el mismo umbral con que el veredicto
+ * las menciona, así la fila del día y el encabezado dicen el mismo número.
+ */
+export function gustsByDate(entries: HourlyEntry[]): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const entry of entries) {
+    const gust = entry.wind_gusts_kmh
+    if (typeof gust !== 'number' || !Number.isFinite(gust) || gust <= GUST_KMH) continue
+    out[entry.date] = Math.max(out[entry.date] ?? 0, Math.round(gust))
+  }
+  return out
+}
+
 /** Cantidad de lluvia en palabras: "< 1 mm", "3 mm", "12 mm". */
 export function formatMm(mm: number): string {
   if (mm < 1) return `<${NBSP}1${NBSP}mm`

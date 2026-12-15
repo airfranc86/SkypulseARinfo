@@ -21,6 +21,7 @@ const NBSP = String.fromCharCode(0xa0)
 const SMALL_AMOUNT = 'poca cantidad'
 const CALM = 'Calma'
 const ROTATES_AND_RISES = 'rota y aumenta'
+const GUSTS = 'ráfagas'
 
 export const TREND_NOTICE = 'Días 5–7: tendencia, puede cambiar'
 
@@ -133,7 +134,7 @@ export function windAbbrEs(deg: number | null | undefined): string | null {
 
 /** The wind chip of a day row: short label to read at a glance, the full sentence for screen readers. */
 export interface WindChip {
-  /** "23 km/h del NE", "17 km/h", "Calma"; with " · rota y aumenta" when highlighted. */
+  /** "23 km/h del NE", "23 km/h del NE · ráfagas 48 km/h", "17 km/h", "Calma"; with " · rota y aumenta" when highlighted. */
   label: string
   /** The same as describeWind's text ("Viento 23 km/h del noreste"), read instead of the label. */
   spoken: string
@@ -142,17 +143,25 @@ export interface WindChip {
   highlight: boolean
 }
 
-/** The wind of a day as a chip: same rules as describeWind, with the abbreviated direction. */
-export function describeWindChip(day: RowDay, previous?: RowDay): WindChip | null {
+/**
+ * The wind of a day as a chip: same rules as describeWind, with the abbreviated direction.
+ * `gustKmh` is the day's strongest gust when it is worth saying (see gustsByDate); it goes in the same
+ * chip, after the wind, so the day's two numbers read together. Gusts share the day's direction,
+ * because the hourly data has no direction of its own.
+ */
+export function describeWindChip(day: RowDay, previous?: RowDay, gustKmh?: number | null): WindChip | null {
   const wind = describeWind(day, previous)
   if (wind === null) return null
   const kmh = Math.round(day.wind_speed_max ?? 0)
   if (kmh === 0) return { label: CALM, spoken: CALM, deg: null, highlight: false }
   const abbr = windAbbrEs(day.wind_dir_dominant_deg)
-  const base = `${kmh}${NBSP}km/h${abbr ? ` del${NBSP}${abbr}` : ''}`
+  const gust = isNumber(gustKmh) && gustKmh > kmh ? Math.round(gustKmh) : null
+  const gustLabel = gust !== null ? ` · ${GUSTS}${NBSP}${gust}${NBSP}km/h` : ''
+  const base = `${kmh}${NBSP}km/h${abbr ? ` del${NBSP}${abbr}` : ''}${gustLabel}`
+  const spokenGust = gust !== null ? `, ráfagas de hasta ${gust}${NBSP}km/h` : ''
   return {
     label: wind.highlight ? `${base} · ${ROTATES_AND_RISES}` : base,
-    spoken: wind.text,
+    spoken: `${wind.text}${spokenGust}`,
     deg: abbr ? (day.wind_dir_dominant_deg as number) : null,
     highlight: wind.highlight,
   }

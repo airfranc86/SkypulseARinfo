@@ -333,6 +333,29 @@ test('describeWindChip: km/h always with where the wind comes from', () => {
   assert.ok(chip?.spoken.includes('noreste'))
 })
 
+test('describeWindChip: a strong gust goes in the same chip, with the day\'s direction', () => {
+  const chip = describeWindChip({ wind_speed_max: 23.4, wind_dir_dominant_deg: 45 }, undefined, 48)
+  assert.equal(chip?.label, `23${_}km/h del${_}NE · ráfagas${_}48${_}km/h`)
+  assert.ok(chip?.spoken.endsWith(`ráfagas de hasta 48${_}km/h`))
+  assert.ok(chip?.spoken.includes('noreste'))
+})
+
+test('describeWindChip: no gust, or a gust not above the wind, leaves the chip as it was', () => {
+  const day = { wind_speed_max: 23.4, wind_dir_dominant_deg: 45 }
+  assert.equal(describeWindChip(day, undefined, null)?.label, `23${_}km/h del${_}NE`)
+  assert.equal(describeWindChip(day, undefined, 20)?.label, `23${_}km/h del${_}NE`)
+})
+
+test('describeWindChip: rotation still closes the label after the gust', () => {
+  const chip = describeWindChip(
+    { wind_speed_max: 30, wind_dir_dominant_deg: 180, wind_shift: true },
+    { wind_speed_max: 12, wind_dir_dominant_deg: 0 },
+    55,
+  )
+  assert.equal(chip?.label, `30${_}km/h del${_}S · ráfagas${_}55${_}km/h · rota y aumenta`)
+  assert.equal(chip?.highlight, true)
+})
+
 test('describeWindChip: no speed, no chip', () => {
   assert.equal(describeWindChip({ wind_speed_max: null, wind_dir_dominant_deg: 45 }), null)
 })

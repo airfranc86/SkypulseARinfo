@@ -16,6 +16,8 @@ interface Props {
   refreshing?: boolean
   /** Franja con lluvia prevista por fecha, cuando hay horas para calcularla. */
   rainWindows?: Record<string, string>
+  /** La ráfaga fuerte de cada día (km/h), cuando la hay. */
+  gusts?: Record<string, number>
   /**
    * Models that answered. Never named on the card (FRA-334); it only decides whether the partial-data
    * note shows above the days (FRA-336).
@@ -46,6 +48,7 @@ export function Forecast7d({
   badge,
   refreshing = false,
   rainWindows,
+  gusts,
   forecastModels,
   hoursByDate,
   nowMs,
@@ -85,6 +88,7 @@ export function Forecast7d({
         <Forecast7dList
           days={days}
           rainWindows={rainWindows}
+          gusts={gusts}
           hoursByDate={hoursByDate}
           nowMs={nowMs}
           openDate={openDate}

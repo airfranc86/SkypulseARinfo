@@ -4,7 +4,7 @@ import { useWeatherDashboard, useSmnAlertas, isColdStart, isProviderSaturated, i
 import type { LocationState } from '@/hooks/useLocation'
 import { forecastNotes, formatClock } from '@/lib/weatherLabels'
 import { forecastUpdatedIso } from '@/lib/forecastAge'
-import { buildVerdict, entriesFromNow, rainWindowsByDate } from '@/lib/weatherVerdict'
+import { buildVerdict, entriesFromNow, gustsByDate, rainWindowsByDate } from '@/lib/weatherVerdict'
 import { criticalLevel, isSmnUnavailable, showSmnSourceLink } from '@/lib/smnAlertas'
 import { FadeContent } from '@/components/animated/FadeContent'
 import { ForecastAgeNotice } from '@/components/clima/ForecastAgeNotice'
@@ -64,6 +64,7 @@ export function PrevisionClima({ location }: Props) {
       )
     : []
   const rainWindows = rainWindowsByDate(upcoming)
+  const gusts = gustsByDate(upcoming)
   const today = data?.forecast_7d.find((day) => day.day_label === 'Hoy')
   const hoursByDate = groupByDate(upcoming)
 
@@ -91,7 +92,9 @@ export function PrevisionClima({ location }: Props) {
   const showSmnLink = showSmnSourceLink(Boolean(data), Boolean(error))
 
   return (
-    <div>
+    // Una sola columna con ancho máximo: en escritorio la lista no se estira hasta el borde y el ojo
+    // no cruza la pantalla entera para ir del día al viento. En el celular no cambia nada.
+    <div className="max-w-3xl mx-auto">
       {/* Encabezado de una línea: la ciudad y la frescura del dato. El título de la página sigue
           siendo el h1 (para lectores de pantalla); a la vista ya lo dice el chip activo del menú.
           Sin badge de modelos: el usuario final no ve nombres de modelos (FRA-341); el crédito
@@ -155,6 +158,7 @@ export function PrevisionClima({ location }: Props) {
               days={data.forecast_7d}
               refreshing={isPlaceholderData}
               rainWindows={rainWindows}
+              gusts={gusts}
               forecastModels={data.forecast_models}
               hoursByDate={hoursByDate}
               nowMs={nowMs}
