@@ -599,13 +599,13 @@ class TestStormVeto:
         )
         assert r.label == "No apto"
 
-    def test_hacer_deporte_cape_alto_veta_sin_weather_code(self):
-        """Sin weather_code (la serie no lo trae) — el veto debe activarse solo con CAPE."""
+    def test_hacer_deporte_cape_alto_sin_codigo_de_tormenta_no_veta(self):
+        """El CAPE solo no es tormenta: sin código WMO 95..99 no hay veto."""
         r = score_hacer_deporte(
             temp_c=18.0, humidity=50.0, precip=0.0, wind_speed_kmh=10.0,
             cape_j_kg=1500.0,
         )
-        assert r.label == "No apto"
+        assert r.label != "No apto"
 
     def test_hacer_deporte_cape_bajo_no_veta(self):
         r = score_hacer_deporte(
@@ -638,10 +638,18 @@ class TestStormVeto:
         )
         assert r.label == "No apto"
 
-    def test_tender_ropa_cape_alto_veta(self):
+    def test_tender_ropa_cape_alto_sin_codigo_de_tormenta_no_veta(self):
         r = score_tender_ropa(
             temp_c=25.0, humidity=30.0, wind_speed_kmh=10.0, precip_mm=0.0,
             cape_j_kg=2000.0,
+        )
+        assert r.label != "No apto"
+        assert "Tormenta" not in r.headline
+
+    def test_tender_ropa_cape_alto_con_codigo_de_tormenta_veta(self):
+        r = score_tender_ropa(
+            temp_c=25.0, humidity=30.0, wind_speed_kmh=10.0, precip_mm=0.0,
+            weather_code=95, cape_j_kg=2000.0,
         )
         assert r.label == "No apto"
 
@@ -656,12 +664,13 @@ class TestStormVeto:
         )
         assert r.label == "No apto"
 
-    def test_lavar_coche_cape_alto_veta(self):
+    def test_lavar_coche_cape_alto_sin_codigo_de_tormenta_no_veta(self):
         r = score_lavar_coche(
             temp_max_c=25.0, precip_mm=0.0, wind_speed_kmh=10.0, humidity=40.0,
             cape_j_kg=1800.0,
         )
-        assert r.label == "No apto"
+        assert r.label != "No apto"
+        assert "Tormenta" not in r.headline
 
     def test_lavar_coche_titular_dice_tormenta_electrica(self):
         """B6/11: mismo formato que los titulares de tender-ropa y hacer-deporte."""

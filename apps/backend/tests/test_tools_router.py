@@ -191,9 +191,18 @@ class TestTenderRopa:
 
     @pytest.mark.asyncio
     @pytest.mark.integration
-    async def test_high_cape_overrides_perfect_conditions(self, async_client: AsyncClient):
-        """El CAPE de Open-Meteo (1000 J/kg o más) también vetea, como antes con el de Windy."""
+    async def test_high_cape_without_storm_code_does_not_veto(self, async_client: AsyncClient):
+        """El CAPE solo (1000 J/kg o más) ya no es tormenta: sin código WMO 95..99 no hay veto."""
         forecast = make_uniform_hourly(temp_c=25.0, humidity=45.0, wind=12.0, cape=1500.0)
+        with _patch_hourly(forecast):
+            response = await async_client.get("/api/tools/tender-ropa?lat=-34.6&lon=-58.4")
+
+        assert response.json()["label"] != "No apto"
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    async def test_storm_code_with_high_cape_vetoes(self, async_client: AsyncClient):
+        forecast = make_uniform_hourly(temp_c=25.0, humidity=45.0, wind=12.0, cape=1500.0, weather_code=95)
         with _patch_hourly(forecast):
             response = await async_client.get("/api/tools/tender-ropa?lat=-34.6&lon=-58.4")
 
@@ -522,12 +531,12 @@ class TestHacerDeporte:
 
     @pytest.mark.asyncio
     @pytest.mark.integration
-    async def test_high_cape_overrides_perfect_conditions(self, async_client: AsyncClient):
+    async def test_high_cape_without_storm_code_does_not_veto(self, async_client: AsyncClient):
         forecast = make_uniform_hourly(temp_c=18.0, humidity=50.0, precip=0.0, wind=10.0, cape=1500.0)
         with _patch_hourly(forecast):
             response = await async_client.get("/api/tools/hacer-deporte?lat=-34.6&lon=-58.4")
 
-        assert response.json()["label"] == "No apto"
+        assert response.json()["label"] != "No apto"
 
 
 # ---------------------------------------------------------------------------
