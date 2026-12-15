@@ -227,14 +227,14 @@ export function WeatherHero({ current, today, verdict, severity = null, sources 
   )
 }
 
-/** "Viento 20 km/h ↗ SSO · Ráfagas de 35 km/h", "Viento 9 km/h variable" o "Viento: Calma". */
+/** "Viento 20 km/h ↗ del SSO · Ráfagas de 35 km/h del SSO", "Viento 9 km/h variable" o "Viento: Calma". */
 function WindReadingText({ wind, degrees, tone }: { wind: WindReading; degrees: number | null; tone: string }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-x-1">
       Viento{wind.calm ? ':' : ''}{' '}
       <span className="font-medium" style={{ color: wind.calm ? 'var(--color-foreground)' : tone }}>{wind.speed}</span>
       {wind.showArrow && degrees !== null && <WindArrow deg={degrees} size={14} color={tone} />}
-      {wind.direction && <span>{wind.direction}</span>}
+      {wind.direction && <span>{wind.direction === 'variable' ? wind.direction : `del ${wind.direction}`}</span>}
       {wind.gust && (
         <>
           <span aria-hidden="true"> · </span>

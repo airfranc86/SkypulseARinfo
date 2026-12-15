@@ -2,7 +2,7 @@
  * Content of the "De dónde salen los datos" page (FRA-347). Pure data, no React, so it can be tested.
  *
  * Every statement here was checked against the code that feeds each tool: `apps/backend/app/services/`
- * and `routers/` (providers, fallbacks, caches) and the "Avanzado" panel of Previsión (consensus wording).
+ * and `routers/` (providers, fallbacks, caches) and the "Más detalle" panel of Previsión (consensus wording).
  * Do not add a provider, a frequency or a claim without finding it in code first.
  */
 
@@ -29,7 +29,7 @@ export const DATA_SOURCES: readonly DataSource[] = [
     id: 'consenso',
     title: 'Cómo se arma el consenso',
     summary:
-      'El consenso toma la temperatura del promedio de GFS y ECMWF; la lluvia, el viento y el ícono siguen a ECMWF. ECMWF es el modelo europeo y, según la verificación del propio ECMWF en 101 estaciones de Argentina (2020–2024), es el que mejor acierta temperatura y viento en el país. En una medición propia de SkyPulse (14 estaciones, un año), el promedio de los dos modelos acertó mejor la temperatura máxima que ECMWF solo; por eso la temperatura es el promedio. GFS es el modelo de EE. UU. y acierta parecido en lluvia. En Previsión, dentro de "Avanzado", podés ver cada modelo por separado para compararlos.',
+      'El consenso toma la temperatura del promedio de GFS y ECMWF; la lluvia, el viento y el ícono siguen a ECMWF. ECMWF es el modelo europeo y, según la verificación del propio ECMWF en 101 estaciones de Argentina (2020–2024), es el que mejor acierta temperatura y viento en el país. En una medición propia de SkyPulse (14 estaciones, un año), el promedio de los dos modelos acertó mejor la temperatura máxima que ECMWF solo; por eso la temperatura es el promedio. GFS es el modelo de EE. UU. y acierta parecido en lluvia. En Previsión, dentro de "Más detalle", podés ver cada modelo por separado para compararlos.',
     providers: ['GFS (NOAA, EE. UU.)', 'ECMWF (Europa)'],
   },
   {

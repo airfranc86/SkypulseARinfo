@@ -1,16 +1,14 @@
 /*
- * 7-day list: each row (read only, nothing to open) rearranges itself by the width of the list,
- * not the width of the screen.
+ * "Día a día": each row rearranges itself by the width of the list, not the width of the screen.
  * Breakpoints are in rem: with the browser text at 150 or 200 % the list falls back to the stacked
- * layout instead of clipping the temperatures or the condition.
+ * layout instead of clipping the temperatures or the wind.
  *
- *   narrow   day · temperatures / icon · condition / rain note · wind   (small phones, large text)
- *   medium   day | icon | condition | temperatures                       (regular phone)
- *                         rain note · wind (under the condition)
- *   wide     everything on one line                                      (desktop)
+ *   narrow   day · chevron / icon · temperatures / wind · rain       (small phones, large text)
+ *   medium   day | icon | temperatures | chevron                       (regular phone)
+ *                  wind · rain (under the temperatures)
+ *   wide     everything on one line                                    (desktop)
  *
- * The DOM order (day, icon, condition, temperatures, rain note · wind) is the screen reader's
- * order; grid areas move the rain note · wind line visually under the condition.
+ * The DOM order (day, icon, temperatures, wind · rain) is the screen reader's order.
  */
 .forecast-list {
   container-type: inline-size;
@@ -18,51 +16,35 @@
 
 .day-row {
   display: grid;
-  align-items: start;
+  align-items: center;
   column-gap: 0.625rem;
-  row-gap: 0.125rem;
-  grid-template-columns: 2rem minmax(0, 1fr) auto;
+  row-gap: 0.375rem;
+  grid-template-columns: 2rem minmax(0, 1fr) 1rem;
   grid-template-areas:
-    'day day temps'
-    'icon cond cond'
-    'meta meta meta';
-}
-
-.day-row[data-meta='false'] {
-  grid-template-areas:
-    'day day temps'
-    'icon cond cond';
+    'day day chev'
+    'icon temps temps'
+    'chips chips chips';
 }
 
 .day-row__day { grid-area: day; }
+.day-row__icon { grid-area: icon; }
 .day-row__temps { grid-area: temps; }
-.day-row__icon { grid-area: icon; align-self: center; }
-.day-row__cond { grid-area: cond; }
-.day-row__meta { grid-area: meta; }
+.day-row__chips { grid-area: chips; }
+.day-row__chev { grid-area: chev; justify-self: end; }
 
 @container (min-width: 19rem) {
   .day-row {
-    grid-template-columns: 3.25rem 2rem minmax(0, 1fr) auto;
+    grid-template-columns: 3.25rem 2rem minmax(0, 1fr) 1rem;
     grid-template-areas:
-      'day icon cond temps'
-      'day icon meta meta';
-  }
-
-  .day-row[data-meta='false'] {
-    align-items: center;
-    grid-template-areas: 'day icon cond temps';
+      'day icon temps chev'
+      'day icon chips chips';
   }
 }
 
 @container (min-width: 36rem) {
   .day-row {
-    align-items: center;
     column-gap: 1rem;
-    grid-template-columns: 5rem 2rem 11rem minmax(0, 1fr) auto;
-    grid-template-areas: 'day icon cond meta temps';
-  }
-
-  .day-row[data-meta='false'] {
-    grid-template-areas: 'day icon cond meta temps';
+    grid-template-columns: 5rem 2rem minmax(10rem, 16rem) minmax(0, 1fr) 1rem;
+    grid-template-areas: 'day icon temps chips chev';
   }
 }

@@ -122,6 +122,12 @@ test('riesgo de tormentas reemplaza a las ráfagas y encabeza', () => {
   assert.ok(!lines.some((l) => l.includes('Ráfagas')))
 })
 
+test('ráfagas fuertes: con la dirección dominante del día, dicen de dónde vienen', () => {
+  const entries = hourly({}, { gust: { 3: 55 } })
+  const lines = norm(buildVerdict(entries as never, NOW_MS, false, [], { [entries[3].date]: 45 }))
+  assert.deepEqual(lines, ['Sin lluvia prevista hoy ni mañana', 'Ráfagas de hasta 55 km/h del NE a las 17:00'])
+})
+
 test('ráfagas fuertes se avisan con hora', () => {
   const lines = verdict(hourly({}, { gust: { 3: 55 } }))
   assert.deepEqual(lines, ['Sin lluvia prevista hoy ni mañana', 'Ráfagas de hasta 55 km/h a las 17:00'])
