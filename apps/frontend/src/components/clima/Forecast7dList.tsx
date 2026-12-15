@@ -14,6 +14,8 @@ interface Props {
   days: DailyEntry[]
   /** Franja con lluvia prevista por fecha, cuando hay horas para calcularla. */
   rainWindows?: Record<string, string>
+  /** La ráfaga fuerte de cada día (km/h), cuando la hay; va en la etiqueta del viento. */
+  gusts?: Record<string, number>
   /** Las horas de cada día desde la hora en curso; un día sin horas no se abre. */
   hoursByDate?: Record<string, HourlyEntry[]>
   /** Hora de referencia (ms) para marcar "Ahora" en las horas. */
@@ -27,7 +29,7 @@ interface Props {
  * La lista "Día a día": un renglón por día con lo que importa (ícono, mínima y máxima, viento con su
  * dirección) y la lluvia solo cuando aplica. Tocar un día abre sus horas debajo de la fila.
  */
-export function Forecast7dList({ days, rainWindows = {}, hoursByDate = {}, nowMs = Number.NaN, openDate = null, onToggleDay }: Props) {
+export function Forecast7dList({ days, rainWindows = {}, gusts = {}, hoursByDate = {}, nowMs = Number.NaN, openDate = null, onToggleDay }: Props) {
   const range = weekRange(days)
   return (
     <ol
@@ -40,7 +42,7 @@ export function Forecast7dList({ days, rainWindows = {}, hoursByDate = {}, nowMs
           key={day.date}
           day={day}
           row={describeRow(days, index, rainWindows[day.date])}
-          wind={describeWindChip(day, index > 0 ? days[index - 1] : undefined)}
+          wind={describeWindChip(day, index > 0 ? days[index - 1] : undefined, gusts[day.date])}
           bar={tempBar(day, range)}
           showTrendNotice={isFirstTrendDay(days, index)}
           hours={hoursByDate[day.date]}
@@ -187,12 +189,13 @@ function Temps({ day, bar, trend }: { day: DailyEntry; bar: { left: number; widt
   )
 }
 
-/** Viento: flecha hacia donde va, km/h y de dónde viene. Ámbar cuando rota y aumenta. */
+/** Viento: flecha hacia donde va, km/h, de dónde viene y la ráfaga fuerte si la hay. Ámbar cuando rota y aumenta.
+ *  Puede partirse en dos renglones entre partes; los espacios duros mantienen cada número con su unidad. */
 function WindPill({ wind }: { wind: WindChip }) {
   const color = wind.highlight ? 'var(--color-watch)' : 'var(--color-foreground)'
   return (
     <span
-      className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs whitespace-nowrap', wind.highlight && 'font-medium')}
+      className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs', wind.highlight && 'font-medium')}
       style={{ color, border: `1px solid ${wind.highlight ? 'var(--color-watch)' : 'var(--color-border)'}` }}
     >
       {wind.deg !== null && <WindArrow deg={wind.deg} size={12} color={color} />}

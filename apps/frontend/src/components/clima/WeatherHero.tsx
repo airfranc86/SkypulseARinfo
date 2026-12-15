@@ -127,9 +127,15 @@ export function WeatherHero({ current, today, verdict, severity = null, sources 
             )}
             {current.temp_c !== null && <span className="sr-only"> grados</span>}
           </p>
-          <p className="mt-1.5 text-base sm:text-lg" style={{ color: 'var(--color-muted-foreground)' }}>
-            {current.description}
-          </p>
+          {/* "Ahora" delante: la lista de abajo describe el día entero y puede decir otra cosa
+              ("Mayormente despejado" para el día, "Despejado" en este momento). */}
+          {current.description && (
+            <p className="mt-1.5 text-base sm:text-lg" style={{ color: 'var(--color-muted-foreground)' }}>
+              <span className="font-medium" style={{ color: 'var(--color-foreground)' }}>Ahora</span>
+              {' · '}
+              {current.description}
+            </p>
+          )}
         </div>
       </div>
 

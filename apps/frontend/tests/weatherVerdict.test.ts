@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildVerdict, rainIntensity, slotHours } from '../src/lib/weatherVerdict.ts'
+import { buildVerdict, gustsByDate, rainIntensity, slotHours } from '../src/lib/weatherVerdict.ts'
 
 // Hora de referencia: 14:47 hora argentina (UTC-3) del 18/09/2026.
 const NOW_MS = Date.UTC(2026, 8, 18, 17, 47)
@@ -448,4 +448,15 @@ test('caso con aviso naranja (Río Cuarto): el aviso encabeza y no hay línea de
   ])
   assert.equal(lines[0].level, 'naranja')
   assert.ok(!plain(lines).some((l) => l.includes('Lluvia')))
+})
+
+test('gustsByDate: la ráfaga más fuerte de cada día, solo arriba del umbral del veredicto', () => {
+  const entries = [
+    { date: '2026-09-18', wind_gusts_kmh: 35 },
+    { date: '2026-09-18', wind_gusts_kmh: 40 },
+    { date: '2026-09-19', wind_gusts_kmh: 47.6 },
+    { date: '2026-09-19', wind_gusts_kmh: 52.2 },
+    { date: '2026-09-19', wind_gusts_kmh: null },
+  ] as unknown as Parameters<typeof gustsByDate>[0]
+  assert.deepEqual(gustsByDate(entries), { '2026-09-19': 52 })
 })
