@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { CloudSun, ChevronDown } from 'lucide-react'
 import { useWeatherDashboard, useSmnAlertas, isColdStart, isProviderSaturated, isClientError } from '@/hooks/useWeather'
-import { useReducedMotion } from '@/hooks/useReducedMotion'
 import type { LocationState } from '@/hooks/useLocation'
 import { forecastNotes, formatClock } from '@/lib/weatherLabels'
 import { forecastUpdatedIso } from '@/lib/forecastAge'
@@ -10,21 +9,13 @@ import { criticalLevel, isSmnUnavailable, showSmnSourceLink } from '@/lib/smnAle
 import { FadeContent } from '@/components/animated/FadeContent'
 import { ForecastAgeNotice } from '@/components/clima/ForecastAgeNotice'
 import { WeatherHero } from '@/components/clima/WeatherHero'
-import { NextDays } from '@/components/clima/NextDays'
 import { SmnAlertasBlock } from '@/components/clima/SmnAlertasBlock'
 import { SmnFallbackLink } from '@/components/clima/SmnFallbackLink'
 import { DayArc } from '@/components/clima/DayArc'
-import { HourlyStrip } from '@/components/clima/HourlyStrip'
-import { Forecast7d } from '@/components/clima/Forecast7d'
-import { HOURLY_ANCHOR_ID, dayRowId } from '@/components/clima/anchors'
+import { Forecast7d, ForecastModelPanel } from '@/components/clima/Forecast7d'
+import type { ForecastModel } from '@/components/clima/Forecast7d'
 import { ErrorMessage } from '@/components/ui/ErrorMessage'
-
-const DETAIL_EXPANDED_KEY = 'skypulse:prevision-detail-expanded'
-
-/** Lo que dura el despliegue del detalle (grid-template-rows 0.5 s) más un margen: recién ahí el destino está en su lugar. */
-const DETAIL_TRANSITION_MS = 520
-
-type ForecastModel = 'gfs' | 'ecmwf' | 'consensus'
+import type { DailyEntry, HourlyEntry } from '@/lib/api'
 
 interface Props { location: LocationState | null }
 
@@ -43,33 +34,10 @@ export function PrevisionClima({ location }: Props) {
   // `isLoading` y no `isPending`: sin ubicación la consulta está apagada y `isPending` seguiría en true
   // para siempre, con la línea "Consultando avisos del SMN…" colgada.
   const { data: alertasData, isError: alertasError, isLoading: alertasLoading } = useSmnAlertas(location?.lat ?? null, location?.lon ?? null)
-  const reducedMotion = useReducedMotion()
 
-  // Colapsado en la primera visita — el hero de "ahora" es el viewport que
-  // importa. Recordamos la preferencia en localStorage para que un visitante
-  // que ya abrió el detalle no tenga que reabrirlo cada vez que vuelve.
-  const [detailExpanded, setDetailExpanded] = useState(() => {
-    try {
-      return localStorage.getItem(DETAIL_EXPANDED_KEY) === '1'
-    } catch {
-      return false
-    }
-  })
-  const toggleDetail = () => {
-    const next = !detailExpanded
-    setDetailExpanded(next)
-    try {
-      localStorage.setItem(DETAIL_EXPANDED_KEY, next ? '1' : '0')
-    } catch {
-      // localStorage puede fallar (modo privado, cuota) — la preferencia
-      // simplemente no persiste, no es motivo para romper el toggle.
-    }
-  }
-
-  // Día elegido en la tira de horas. Lo controla la página porque "Próximos días" también lo elige.
-  const [hourlyDate, setHourlyDate] = useState('')
-  const scrollTimer = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearTimeout(scrollTimer.current), [])
+  // El día abierto en "Día a día" (sus horas a la vista). Uno a la vez: abrir otro cierra el anterior.
+  const [openDate, setOpenDate] = useState<string | null>(null)
+  const toggleDay = (date: string) => setOpenDate((current) => (current === date ? null : date))
 
   const notes = data ? forecastNotes(data) : []
   // "Actualizado" es la hora del pronóstico, no la de armado de la respuesta: durante una caída del
@@ -87,32 +55,17 @@ export function PrevisionClima({ location }: Props) {
   const nowMs = data ? Date.parse(data.fetched_at) : Number.NaN
   const upcoming = data ? entriesFromNow(data.hourly.entries, nowMs) : []
   const verdict = data
-    ? buildVerdict(data.hourly.entries, nowMs, data.rain_today.status_text.toLowerCase().includes('llovizna'), alertas)
+    ? buildVerdict(
+        data.hourly.entries,
+        nowMs,
+        data.rain_today.status_text.toLowerCase().includes('llovizna'),
+        alertas,
+        windDirByDate(data.forecast_7d),
+      )
     : []
   const rainWindows = rainWindowsByDate(upcoming)
   const today = data?.forecast_7d.find((day) => day.day_label === 'Hoy')
-  const hourlyDates = new Set(upcoming.map((entry) => entry.date))
-
-  // Un día de "Próximos días": abre el detalle y lleva a sus horas; si ese día no tiene horas, a su fila
-  // en el pronóstico de 7 días. Abrir así no cambia la preferencia guardada del botón de abajo.
-  const openDay = (date: string) => {
-    const hasHours = hourlyDates.has(date)
-    if (hasHours) setHourlyDate(date)
-    const wasCollapsed = !detailExpanded
-    if (wasCollapsed) setDetailExpanded(true)
-    window.clearTimeout(scrollTimer.current)
-    scrollTimer.current = window.setTimeout(
-      () => {
-        const target = document.getElementById(hasHours ? HOURLY_ANCHOR_ID : dayRowId(date))
-        if (!target) return
-        target.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' })
-        // El foco va al título de la tira (o a la fila) para que un lector de pantalla diga dónde quedó.
-        const focusTarget = hasHours ? document.getElementById(`${HOURLY_ANCHOR_ID}-title`) : target
-        focusTarget?.focus({ preventScroll: true })
-      },
-      wasCollapsed && !reducedMotion ? DETAIL_TRANSITION_MS : 0,
-    )
-  }
+  const hoursByDate = groupByDate(upcoming)
 
   // Región viva: al cambiar de ciudad la pantalla se reemplaza y un lector de pantalla
   // no se entera de que cargó otra cosa.
@@ -177,18 +130,8 @@ export function PrevisionClima({ location }: Props) {
       )}
 
       {data && location && (
-        // FORM: Impeccable's Pick, candidate 1 of 7, seed key fe5ff169.
-        // THESIS: lead with "right now", not a wall of equal-weight cards —
-        // refuses the same-size-card grid every weather app defaults to.
-        // OWN-WORLD: SkyPulse's existing dark ground, terracota #c8a84b
-        // accent, existing WeatherHero/DayArc/HourlyStrip/Forecast7d —
-        // unchanged, only recomposed.
-        // STORY: read temp+condition in under a second, expand only when
-        // more depth (sun/moon, hourly, 7 días) is actually wanted.
-        // FIRST VIEWPORT: current conditions fill the top of the page —
-        // giant temp, condition, icon, minimal chrome; a single reveal
-        // toggle sits below, collapsed by default.
-        // FINISH: unreviewed and undocumented is unfinished.
+        // Orden: "ahora" (el héroe) y después "Día a día", una sola lista de 7 días con las horas de
+        // cada día adentro. Sol, luna y el selector de modelo van plegados al final: pocos los buscan.
         <FadeContent>
           <div className="space-y-4">
             <ForecastAgeNotice forecastFetchedAt={data.forecast_fetched_at} />
@@ -207,77 +150,44 @@ export function PrevisionClima({ location }: Props) {
               />
             </div>
 
-            {/* Los próximos 3 días, sin abrir el detalle */}
-            <NextDays
-              days={data.forecast_7d.slice(1, 4)}
+            {/* Día a día: los 7 días en una lista; tocar un día abre sus horas debajo */}
+            <Forecast7d
+              days={data.forecast_7d}
+              refreshing={isPlaceholderData}
               rainWindows={rainWindows}
-              onSelectDay={openDay}
+              forecastModels={data.forecast_models}
+              hoursByDate={hoursByDate}
+              nowMs={nowMs}
+              openDate={openDate}
+              onToggleDay={toggleDay}
             />
 
-            {/* Profundidad plegable: sol/luna, hora a hora, 7 días */}
-            <button
-              type="button"
-              onClick={toggleDetail}
-              aria-expanded={detailExpanded}
-              aria-controls="prevision-detail"
-              className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl text-sm font-medium min-h-[44px] transition-colors"
-              style={{
-                background: 'rgba(200,168,75,0.06)',
-                border: '1px solid rgba(200,168,75,0.14)',
-                color: 'var(--color-primary)',
-              }}
+            {/* Lo que pocos necesitan, plegado: sol y luna, y el selector de modelo */}
+            <details
+              className="group rounded-2xl overflow-hidden"
+              style={{ background: 'var(--color-card)', border: '1px solid var(--color-border)' }}
             >
-              {detailExpanded ? 'Ver menos' : 'Sol y luna, hora a hora, 7 días'}
-              <ChevronDown
-                size={18}
-                strokeWidth={2}
-                style={{
-                  transform: detailExpanded ? 'rotate(180deg)' : 'none',
-                  transition: reducedMotion ? 'none' : 'transform 0.4s cubic-bezier(0.16,1,0.3,1)',
-                }}
-              />
-            </button>
-
-            <div
-              id="prevision-detail"
-              // inert saca los controles del tab order y del árbol de accesibilidad
-              // mientras está colapsado — un height:0 con overflow:hidden los deja
-              // clippeados visualmente pero igual alcanzables por teclado/lector de
-              // pantalla (los toggles de modelo/vista de Forecast7d, los tabs de día
-              // de HourlyStrip), así que solo el clip no alcanza.
-              inert={!detailExpanded}
-              style={{
-                display: 'grid',
-                gridTemplateRows: detailExpanded ? '1fr' : '0fr',
-                transition: reducedMotion ? 'none' : 'grid-template-rows 0.5s cubic-bezier(0.16,1,0.3,1)',
-              }}
-            >
-              {/* relative: overflow:hidden solo recorta a los absolutos cuyo bloque contenedor
-                  está adentro; sin él, los .sr-only plegados escapan del recorte y dejan
-                  ~1.000 px de scroll en blanco bajo el footer. */}
-              <div style={{ position: 'relative', overflow: 'hidden', minHeight: 0 }}>
-                <div className="space-y-5 pt-1">
-                  <DayArc
-                    dayArc={data.day_arc}
-                    moonPhase={data.moon_phase}
-                    snowLevelM={data.snow_level_m}
-                  />
-
-                  {/* Hourly 48h — GFS */}
-                  <HourlyStrip hourly={data.hourly} nowMs={nowMs} selectedDate={hourlyDate} onSelectDate={setHourlyDate} />
-
-                  {/* 7-day forecast — GFS */}
-                  <Forecast7d
-                    days={data.forecast_7d}
-                    selectedModel={forecastModel}
-                    onModelChange={setForecastModel}
-                    refreshing={isPlaceholderData}
-                    rainWindows={rainWindows}
-                    forecastModels={data.forecast_models}
-                  />
-                </div>
+              <summary
+                className="px-5 min-h-[44px] flex items-center justify-between gap-3 cursor-pointer select-none text-sm font-medium list-none [&::-webkit-details-marker]:hidden"
+                style={{ color: 'var(--color-foreground)' }}
+              >
+                Más detalle: sol, luna y modelos
+                <ChevronDown
+                  size={16}
+                  aria-hidden="true"
+                  className="shrink-0 transition-transform motion-reduce:transition-none group-open:rotate-180"
+                  style={{ color: 'var(--color-muted-foreground)' }}
+                />
+              </summary>
+              <div className="px-5 pb-5 pt-1 space-y-5">
+                <DayArc
+                  dayArc={data.day_arc}
+                  moonPhase={data.moon_phase}
+                  snowLevelM={data.snow_level_m}
+                />
+                <ForecastModelPanel selectedModel={forecastModel} onModelChange={setForecastModel} />
               </div>
-            </div>
+            </details>
           </div>
         </FadeContent>
       )}
@@ -337,12 +247,25 @@ function SourceNotes({ notes }: { notes: string[] }) {
   )
 }
 
-/** Refleja la proporción real: hero grande + franja del toggle, el resto vive colapsado. */
+/** Refleja la proporción real: hero grande, la lista de días y la franja plegada de abajo. */
 function PageSkeleton() {
   return (
-    <div className="space-y-5 animate-pulse motion-reduce:animate-none" aria-busy="true">
+    <div className="space-y-4 animate-pulse motion-reduce:animate-none" aria-busy="true">
       <div className="h-72 sm:h-80 rounded-2xl" style={{ background: 'var(--color-muted)' }} />
-      <div className="h-12 rounded-xl" style={{ background: 'var(--color-muted)' }} />
+      <div className="h-96 rounded-2xl" style={{ background: 'var(--color-muted)' }} />
+      <div className="h-12 rounded-2xl" style={{ background: 'var(--color-muted)' }} />
     </div>
   )
+}
+
+/** Las horas agrupadas por fecha, en el orden en que llegan. */
+function groupByDate(entries: HourlyEntry[]): Record<string, HourlyEntry[]> {
+  const byDate: Record<string, HourlyEntry[]> = {}
+  for (const entry of entries) (byDate[entry.date] ??= []).push(entry)
+  return byDate
+}
+
+/** La dirección dominante del viento de cada día: el veredicto la usa para decir de dónde vienen las ráfagas. */
+function windDirByDate(days: DailyEntry[]): Record<string, number | null> {
+  return Object.fromEntries(days.map((day) => [day.date, day.wind_dir_dominant_deg ?? null]))
 }

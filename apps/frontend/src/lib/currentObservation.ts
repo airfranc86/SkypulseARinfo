@@ -69,7 +69,7 @@ export interface WindReading {
   calm: boolean
   /** "20 km/h", or "Calma" when there is no wind. */
   speed: string
-  /** Cardinal point, "variable" (VRB) or null when calm. */
+  /** Cardinal point in Spanish ("NO", "SSO"), "variable" (VRB) or null when calm. */
   direction: string | null
   /** Only when there is a direction in degrees to point the arrow at. */
   showArrow: boolean
@@ -78,20 +78,31 @@ export interface WindReading {
 
 type WindInput = Pick<CurrentDetailed, 'wind_speed_kmh' | 'wind_dir_deg' | 'wind_dir_cardinal' | 'wind_gust_kmh'>
 
-function describeGust(gust: number | null | undefined): string | null {
-  return isFiniteNumber(gust) ? `Ráfagas de ${Math.round(gust)} km/h` : null
+/**
+ * The cardinal point in Spanish: the feed may send English letters ("NW", "WSW"); only W changes
+ * (O for oeste), N, S and E are the same in both.
+ */
+export function cardinalEs(cardinal: string | null | undefined): string | null {
+  return cardinal ? cardinal.toUpperCase().replaceAll('W', 'O') : null
+}
+
+/** Gusts always say where they come from when the wind has a direction. */
+function describeGust(gust: number | null | undefined, direction: string | null): string | null {
+  if (!isFiniteNumber(gust)) return null
+  return `Ráfagas de ${Math.round(gust)} km/h${direction ? ` del ${direction}` : ''}`
 }
 
 /** Wind as it is painted in the hero; null when there is no speed to show. */
 export function describeWind(current: WindInput): WindReading | null {
   if (!isFiniteNumber(current.wind_speed_kmh)) return null
   const speed = Math.round(current.wind_speed_kmh)
-  const gust = describeGust(current.wind_gust_kmh)
+  const cardinal = cardinalEs(current.wind_dir_cardinal)
+  const gust = describeGust(current.wind_gust_kmh, cardinal)
   if (speed === 0) return { calm: true, speed: 'Calma', direction: null, showArrow: false, gust }
   return {
     calm: false,
     speed: `${speed} km/h`,
-    direction: current.wind_dir_cardinal ?? 'variable',
+    direction: cardinal ?? 'variable',
     showArrow: isFiniteNumber(current.wind_dir_deg),
     gust,
   }

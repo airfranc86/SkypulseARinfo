@@ -52,7 +52,7 @@ test('no source uses commercial wording', () => {
   assert.doesNotMatch(text, /perk|premium|precio|suscripci|plan pago|\$\s?\d/i)
 })
 
-test('the consensus sentence matches the one in the "Avanzado" panel of Previsión', () => {
+test('the consensus sentence matches the one in the "Más detalle" panel of Previsión', () => {
   const sentence =
     'El consenso toma la temperatura del promedio de GFS y ECMWF; la lluvia, el viento y el ícono siguen a ECMWF.'
   assert.ok(byId('consenso').summary.includes(sentence))

@@ -1,21 +1,34 @@
-import { Droplets } from 'lucide-react'
+import { ChevronDown, Droplets } from 'lucide-react'
 import { WeatherIcon } from '@/components/ui/WeatherIcon'
+import { WindArrow } from '@/components/ui/WindArrow'
 import { cn } from '@/lib/utils'
 import { formatShortDate } from '@/lib/dates'
-import { TREND_NOTICE, describeRow, isFirstTrendDay } from '@/lib/forecastRow'
-import type { RowText } from '@/lib/forecastRow'
+import { TREND_NOTICE, describeRow, describeWindChip, isFirstTrendDay, tempBar, weekRange } from '@/lib/forecastRow'
+import type { RowText, WindChip } from '@/lib/forecastRow'
+import { DayHours } from './DayHours'
 import { dayRowId } from './anchors'
-import type { DailyEntry } from '@/lib/api'
+import type { DailyEntry, HourlyEntry } from '@/lib/api'
 import './forecast7dList.css'
 
 interface Props {
   days: DailyEntry[]
   /** Franja con lluvia prevista por fecha, cuando hay horas para calcularla. */
   rainWindows?: Record<string, string>
+  /** Las horas de cada día desde la hora en curso; un día sin horas no se abre. */
+  hoursByDate?: Record<string, HourlyEntry[]>
+  /** Hora de referencia (ms) para marcar "Ahora" en las horas. */
+  nowMs?: number
+  /** El día abierto (sus horas a la vista), o null. */
+  openDate?: string | null
+  onToggleDay?: (date: string) => void
 }
 
-/** Los días, uno debajo del otro: en el celular se lee de corrido, sin deslizar. */
-export function Forecast7dList({ days, rainWindows = {} }: Props) {
+/**
+ * La lista "Día a día": un renglón por día con lo que importa (ícono, mínima y máxima, viento con su
+ * dirección) y la lluvia solo cuando aplica. Tocar un día abre sus horas debajo de la fila.
+ */
+export function Forecast7dList({ days, rainWindows = {}, hoursByDate = {}, nowMs = Number.NaN, openDate = null, onToggleDay }: Props) {
+  const range = weekRange(days)
   return (
     <ol
       aria-label={`Pronóstico de ${days.length} días`}
@@ -27,7 +40,13 @@ export function Forecast7dList({ days, rainWindows = {} }: Props) {
           key={day.date}
           day={day}
           row={describeRow(days, index, rainWindows[day.date])}
+          wind={describeWindChip(day, index > 0 ? days[index - 1] : undefined)}
+          bar={tempBar(day, range)}
           showTrendNotice={isFirstTrendDay(days, index)}
+          hours={hoursByDate[day.date]}
+          nowMs={nowMs}
+          open={openDate === day.date}
+          onToggle={onToggleDay}
         />
       ))}
     </ol>
@@ -38,21 +57,68 @@ interface DayRowProps {
   day: DailyEntry
   /** The row's texts: headline, rain note and wind (see describeRow). */
   row: RowText
+  wind: WindChip | null
+  bar: { left: number; width: number } | null
   /** Primer día de tendencia: el aviso va una sola vez, antes de él. */
   showTrendNotice: boolean
+  hours: HourlyEntry[] | undefined
+  nowMs: number
+  open: boolean
+  onToggle?: (date: string) => void
 }
 
 /**
- * One day, read only (no detail to open). Reading order for a screen reader: day, condition with its
- * rain, temperatures, wind; the grid puts the wind line visually under the condition.
+ * One day. With hours it is a button that opens them under the row; without hours it is read only.
+ * Reading order for a screen reader: day, sky or rain, temperatures, wind.
  */
-function DayRow({ day, row, showTrendNotice }: DayRowProps) {
+function DayRow({ day, row, wind, bar, showTrendNotice, hours, nowMs, open, onToggle }: DayRowProps) {
   const isToday = day.day_label === 'Hoy'
-  const hasMeta = row.rainNote !== null || row.wind !== null
+  const canOpen = Boolean(onToggle) && (hours?.length ?? 0) > 0
+  const hoursId = `${dayRowId(day.date)}-horas`
+
+  const content = (
+    <>
+      {/* Día y fecha: con siete días seguidos "dom" y "lun" se repiten, la fecha desambigua */}
+      <span className="day-row__day leading-tight">
+        <span
+          className={cn('block text-sm capitalize', isToday ? 'font-semibold' : 'font-medium')}
+          style={{ color: isToday ? 'var(--color-primary)' : 'var(--color-foreground)' }}
+        >
+          {day.day_label}
+        </span>
+        <span className="block text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
+          {formatShortDate(day.date)}
+        </span>
+      </span>
+
+      <span className="day-row__icon">
+        <WeatherIcon code={day.icon} size={32} glow />
+      </span>
+
+      {/* El cielo en palabras lo dice el ícono a la vista; queda para el lector de pantalla */}
+      {!row.rainy && row.headline !== null && <span className="sr-only">{row.headline}</span>}
+
+      <Temps day={day} bar={bar} trend={Boolean(day.is_trend)} />
+
+      <span className="day-row__chips flex flex-wrap items-center gap-1.5">
+        {wind !== null && <WindPill wind={wind} />}
+        {row.rainy && <RainPill row={row} />}
+      </span>
+
+      {canOpen && (
+        <ChevronDown
+          size={16}
+          aria-hidden="true"
+          className="day-row__chev transition-transform motion-reduce:transition-none"
+          style={{ color: 'var(--color-muted-foreground)', transform: open ? 'rotate(180deg)' : 'none' }}
+        />
+      )}
+    </>
+  )
 
   return (
     <li
-      // id y tabIndex: los "Próximos días" llevan hasta acá cuando ese día no tiene horas.
+      // id y tabIndex: ancla de cada día dentro de la lista.
       id={dayRowId(day.date)}
       tabIndex={-1}
       className="scroll-mt-52 outline-none"
@@ -64,77 +130,90 @@ function DayRow({ day, row, showTrendNotice }: DayRowProps) {
         </p>
       )}
 
-      <div className="day-row px-4 py-3" data-meta={hasMeta}>
-        {/* Día y fecha: con siete días seguidos "dom" y "lun" se repiten, la fecha desambigua */}
-        <span className="day-row__day leading-tight">
-          <span
-            className={cn('block text-sm capitalize', isToday ? 'font-semibold' : 'font-medium')}
-            style={{ color: isToday ? 'var(--color-primary)' : 'var(--color-foreground)' }}
-          >
-            {day.day_label}
-          </span>
-          <span className="block text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
-            {formatShortDate(day.date)}
-          </span>
-        </span>
+      {canOpen ? (
+        <button
+          type="button"
+          onClick={() => onToggle?.(day.date)}
+          aria-expanded={open}
+          aria-controls={hoursId}
+          className="day-row w-full text-left px-4 py-3 min-h-[44px] cursor-pointer"
+        >
+          {content}
+        </button>
+      ) : (
+        <div className="day-row px-4 py-3">{content}</div>
+      )}
 
-        <span className="day-row__icon">
-          <WeatherIcon code={day.icon} size={32} glow />
-        </span>
-
-        {row.headline !== null && <Headline row={row} />}
-
-        {/* Máxima y mínima; para un lector de pantalla, con su nombre */}
-        <span className="day-row__temps tabular-nums leading-none text-right whitespace-nowrap">
-          <span className="sr-only">Máxima </span>
-          <span className="text-lg font-bold" style={{ color: 'var(--color-foreground)' }}>
-            {day.temp_max !== null ? `${Math.round(day.temp_max)}°` : '—'}
-          </span>
-          <span className="sr-only">, mínima </span>{' '}
-          <span className="text-sm" style={{ color: 'var(--color-muted-foreground)' }}>
-            {day.temp_min !== null ? `${Math.round(day.temp_min)}°` : '—'}
-          </span>
-        </span>
-
-        {hasMeta && <MetaLine row={row} />}
-      </div>
+      {canOpen && open && (
+        <div id={hoursId} className="px-4 pb-3">
+          <DayHours entries={hours ?? []} nowMs={nowMs} gustFromDeg={day.wind_dir_dominant_deg} />
+        </div>
+      )}
     </li>
   )
 }
 
-/** Line 1: one rain element (phrase with its probability) or the sky in words. */
-function Headline({ row }: { row: RowText }) {
+/** Mínima, barra del rango de la semana y máxima; para un lector de pantalla, con su nombre. */
+function Temps({ day, bar, trend }: { day: DailyEntry; bar: { left: number; width: number } | null; trend: boolean }) {
   return (
-    <span className="day-row__cond text-sm leading-snug">
-      {row.rainy ? (
-        <span className="font-medium" style={{ color: 'var(--color-info)' }}>
-          <Droplets size={12} strokeWidth={2} aria-hidden="true" className="mr-1 inline-block align-[-1px]" />
-          {row.headline}
-        </span>
-      ) : (
-        <span style={{ color: 'var(--color-muted-foreground)' }}>{row.headline}</span>
-      )}
-      {/* The rain note is read with the rain, not after the temperatures */}
-      {row.rainNote !== null && <span className="sr-only">, {row.rainNote}</span>}
+    <span className="day-row__temps flex items-center gap-2 tabular-nums leading-none whitespace-nowrap">
+      <span className="sr-only">Mínima </span>
+      <span className="text-sm w-8 text-right" style={{ color: 'var(--color-muted-foreground)' }}>
+        {day.temp_min !== null ? `${Math.round(day.temp_min)}°` : '—'}
+      </span>
+      <span
+        aria-hidden="true"
+        className="relative flex-1 h-1.5 rounded-full min-w-12"
+        style={{ background: 'var(--color-secondary)' }}
+      >
+        {bar && (
+          <span
+            className="absolute inset-y-0 rounded-full"
+            style={{
+              left: `${bar.left}%`,
+              width: `${bar.width}%`,
+              background: 'var(--color-primary)',
+              // La tendencia (días 5 a 7) se dibuja más suave: puede cambiar.
+              opacity: trend ? 0.5 : 1,
+            }}
+          />
+        )}
+      </span>
+      <span className="sr-only">, máxima </span>
+      <span className="text-lg font-bold w-9" style={{ color: 'var(--color-foreground)' }}>
+        {day.temp_max !== null ? `${Math.round(day.temp_max)}°` : '—'}
+      </span>
     </span>
   )
 }
 
-/** Line 2, grey: the rain hours or "poca cantidad", then the wind (amber, with words, when it rotates and rises). */
-function MetaLine({ row }: { row: RowText }) {
-  const { rainNote, wind } = row
+/** Viento: flecha hacia donde va, km/h y de dónde viene. Ámbar cuando rota y aumenta. */
+function WindPill({ wind }: { wind: WindChip }) {
+  const color = wind.highlight ? 'var(--color-watch)' : 'var(--color-foreground)'
   return (
-    <p className="day-row__meta text-xs leading-snug" style={{ color: 'var(--color-muted-foreground)' }}>
-      {rainNote !== null && <span aria-hidden="true">{rainNote}</span>}
-      {rainNote !== null && wind !== null && <span aria-hidden="true"> · </span>}
-      {wind !== null && (
-        <span
-          className={wind.highlight ? 'font-medium' : undefined}
-          style={wind.highlight ? { color: 'var(--color-watch)' } : undefined}
-        >
-          {wind.text}
-        </span>
-      )}
-    </p>
+    <span
+      className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs whitespace-nowrap', wind.highlight && 'font-medium')}
+      style={{ color, border: `1px solid ${wind.highlight ? 'var(--color-watch)' : 'var(--color-border)'}` }}
+    >
+      {wind.deg !== null && <WindArrow deg={wind.deg} size={12} color={color} />}
+      <span aria-hidden="true">{wind.label}</span>
+      <span className="sr-only">{wind.spoken}</span>
+    </span>
+  )
+}
+
+/** Lluvia: la frase con su probabilidad y, si hay, la nota ("poca cantidad" o el horario). */
+function RainPill({ row }: { row: RowText }) {
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium"
+      style={{ color: 'var(--color-info)', background: 'rgba(90,170,216,0.12)' }}
+    >
+      <Droplets size={12} strokeWidth={2} aria-hidden="true" />
+      <span>
+        {row.headline}
+        {row.rainNote !== null && ` · ${row.rainNote}`}
+      </span>
+    </span>
   )
 }

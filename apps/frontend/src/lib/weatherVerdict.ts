@@ -1,6 +1,7 @@
 import type { HourlyEntry, SmnAlerta } from '@/lib/api'
 import { addDays, arDateKey } from './dates.ts'
 import { alertLevel, headlineAlertas, vigenciaText, type HeadlineLevel } from './smnAlertas.ts'
+import { windAbbrEs } from './forecastRow.ts'
 
 /**
  * Lluvia = más de 0,1 mm en el tramo. Es el mismo umbral con el que el backend arma
@@ -231,12 +232,15 @@ function keepTogether(text: string): string {
  *
  * @param drizzleHint el backend marcó "Llovizna posible" (humedad y nubosidad altas sin lluvia medida)
  * @param alertas avisos vigentes del SMN
+ * @param windDirByDate de dónde viene el viento dominante de cada día (grados), por fecha: las
+ *   horas no traen dirección, así que la ráfaga dice la del día. Sin dato, la línea no la nombra.
  */
 export function buildVerdict(
   entries: HourlyEntry[],
   nowMs: number,
   drizzleHint: boolean,
   alertas: SmnAlerta[] = [],
+  windDirByDate: Record<string, number | null | undefined> = {},
 ): VerdictLine[] {
   // "Mañana" se cuenta desde el día argentino de la hora de referencia. La fecha de la primera franja
   // no sirve: a las 23:30, con franjas de 3 h, la próxima ya es la de las 00:00 del día siguiente.
@@ -311,12 +315,13 @@ export function buildVerdict(
     const gusty = ahead.filter((entry) => (entry.wind_gusts_kmh ?? 0) > GUST_KMH)
     if (gusty.length > 0) {
       const top = gusty.reduce((a, b) => ((b.wind_gusts_kmh ?? 0) > (a.wind_gusts_kmh ?? 0) ? b : a))
+      const from = windAbbrEs(windDirByDate[top.date])
       lines.push(
         line(
           'wind',
           'Ráfagas de hasta ',
           fact(`${Math.round(top.wind_gusts_kmh ?? 0)}${NBSP}km/h`),
-          `${dayPrefix(top.date, baseDate)} a las${NBSP}`,
+          `${from ? ` del${NBSP}${from}` : ''}${dayPrefix(top.date, baseDate)} a las${NBSP}`,
           fact(top.hour_label),
         ),
       )

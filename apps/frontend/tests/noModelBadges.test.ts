@@ -55,7 +55,7 @@ test('/datos is a lazy route of the app', () => {
   assert.ok(app.includes('path={DATA_PAGE_PATH}'))
 })
 
-test('the "Avanzado" panel keeps its model selector and links to the data page', () => {
+test('the "Más detalle" model panel keeps its model selector and links to the data page', () => {
   const forecast = read('../src/components/clima/Forecast7d.tsx')
   assert.ok(forecast.includes('Segmented'))
   assert.ok(forecast.includes('Más sobre de dónde salen los datos'))

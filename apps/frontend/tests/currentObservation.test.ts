@@ -5,6 +5,7 @@ import {
   describeAge,
   describeNotices,
   describeSourceFooter,
+  cardinalEs,
   describeWind,
   sourceAttribution,
 } from '../src/lib/currentObservation.ts'
@@ -164,9 +165,26 @@ test('wind: zero speed is calm, without direction or arrow', () => {
 })
 
 test('wind: gust is shown only when present', () => {
-  assert.equal(describeWind({ ...METAR, wind_speed_kmh: 30, wind_gust_kmh: 51.8 })?.gust, 'Ráfagas de 52 km/h')
+  assert.equal(
+    describeWind({ ...METAR, wind_speed_kmh: 30, wind_gust_kmh: 51.8, wind_dir_cardinal: null })?.gust,
+    'Ráfagas de 52 km/h',
+  )
   assert.equal(describeWind({ ...METAR, wind_gust_kmh: null })?.gust, null)
   assert.equal(describeWind({ ...METAR, wind_gust_kmh: undefined })?.gust, null)
+})
+
+test('wind: the gust says where it comes from when the direction is known', () => {
+  assert.equal(
+    describeWind({ ...METAR, wind_speed_kmh: 30, wind_gust_kmh: 51.8, wind_dir_cardinal: 'NW' })?.gust,
+    'Ráfagas de 52 km/h del NO',
+  )
+})
+
+test('wind: cardinal points read in Spanish (W is O)', () => {
+  assert.equal(cardinalEs('NW'), 'NO')
+  assert.equal(cardinalEs('wsw'), 'OSO')
+  assert.equal(cardinalEs('SSO'), 'SSO')
+  assert.equal(cardinalEs(null), null)
 })
 
 test('wind: no speed means nothing to show', () => {

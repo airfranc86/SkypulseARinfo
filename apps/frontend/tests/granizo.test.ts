@@ -36,7 +36,7 @@ const read = (path: string) =>
   readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
 
 test('HourCard dibuja el chip solo si hailChip devuelve algo, con title y sr-only', () => {
-  const strip = read('../src/components/clima/HourlyStrip.tsx')
+  const strip = read('../src/components/clima/DayHours.tsx')
   assert.match(strip, /const hail = hailChip\(entry\)/)
   assert.match(strip, /\{hail && \(/)
   assert.match(strip, /title=\{hail\.description\}/)

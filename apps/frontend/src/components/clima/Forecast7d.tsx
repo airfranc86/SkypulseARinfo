@@ -1,21 +1,17 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronDown, Info } from 'lucide-react'
+import { Info } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { DATA_PAGE_PATH } from '@/lib/siteLinks'
 import { missingAnchorNotice } from '@/lib/forecastRow'
 import { Forecast7dList } from './Forecast7dList'
-import { Forecast7dChart } from './Forecast7dChart'
-import type { DailyEntry, ForecastModelName } from '@/lib/api'
+import type { DailyEntry, ForecastModelName, HourlyEntry } from '@/lib/api'
 
-type ForecastModel = 'gfs' | 'ecmwf' | 'consensus'
+export type ForecastModel = 'gfs' | 'ecmwf' | 'consensus'
 
 interface Props {
   days: DailyEntry[]
   badge?: ReactNode
-  /** El modelo elegido en el selector (responde al instante al clic). */
-  selectedModel: ForecastModel
-  onModelChange: (m: ForecastModel) => void
   /** Llegó otro modelo y todavía se muestran los días del anterior. */
   refreshing?: boolean
   /** Franja con lluvia prevista por fecha, cuando hay horas para calcularla. */
@@ -25,6 +21,11 @@ interface Props {
    * note shows above the days (FRA-336).
    */
   forecastModels?: ForecastModelName[]
+  /** Las horas de cada día desde la hora en curso: tocar un día las abre debajo de su fila. */
+  hoursByDate?: Record<string, HourlyEntry[]>
+  nowMs?: number
+  openDate?: string | null
+  onToggleDay?: (date: string) => void
 }
 
 const MODEL_OPTIONS: { id: ForecastModel; label: string }[] = [
@@ -36,9 +37,21 @@ const MODEL_OPTIONS: { id: ForecastModel; label: string }[] = [
 const SEGMENT_BASE = 'px-3.5 py-2 min-h-[44px] rounded-md text-xs font-medium transition-colors'
 const SEGMENT_ACTIVE = { background: 'var(--color-primary)', boxShadow: '0 1px 4px rgba(0,0,0,0.35)' }
 
-export function Forecast7d({ days, badge, selectedModel, onModelChange, refreshing = false, rainWindows, forecastModels }: Props) {
-  const modelLabel = MODEL_OPTIONS.find(({ id }) => id === selectedModel)?.label ?? selectedModel
-  const dimmed = { opacity: refreshing ? 0.55 : 1 }
+/**
+ * "Día a día": una sola lista de 7 días. Cada día muestra ícono, mínima y máxima y el viento con su
+ * dirección; tocarlo abre sus horas. El gráfico y la tira de horas aparte ya no están: repetían lo mismo.
+ */
+export function Forecast7d({
+  days,
+  badge,
+  refreshing = false,
+  rainWindows,
+  forecastModels,
+  hoursByDate,
+  nowMs,
+  openDate,
+  onToggleDay,
+}: Props) {
   const partialNotice = missingAnchorNotice(forecastModels)
 
   return (
@@ -55,7 +68,7 @@ export function Forecast7d({ days, badge, selectedModel, onModelChange, refreshi
           className="text-base font-semibold shrink-0"
           style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-foreground)' }}
         >
-          Pronóstico 7 días
+          Día a día
         </h2>
         {badge}
       </div>
@@ -68,74 +81,62 @@ export function Forecast7d({ days, badge, selectedModel, onModelChange, refreshi
       {/* Si falta el modelo de la lluvia, se dice sin nombrar modelos (FRA-336) */}
       {partialNotice && <PartialDataNote text={partialNotice} />}
 
-      <div aria-busy={refreshing} style={dimmed}>
-        <Forecast7dList days={days} rainWindows={rainWindows} />
+      <div aria-busy={refreshing} style={{ opacity: refreshing ? 0.55 : 1 }}>
+        <Forecast7dList
+          days={days}
+          rainWindows={rainWindows}
+          hoursByDate={hoursByDate}
+          nowMs={nowMs}
+          openDate={openDate}
+          onToggleDay={onToggleDay}
+        />
       </div>
+    </div>
+  )
+}
 
-      {/* El gráfico va siempre a la vista, fuera del panel "Avanzado": recharts mide su contenedor y
-          dentro de un <details> cerrado mide 0. */}
-      <section
-        aria-labelledby="pronostico-grafico"
-        aria-busy={refreshing}
-        className="px-5 py-4"
-        style={{ ...dimmed, borderTop: '1px solid var(--color-border)' }}
-      >
-        <h3 id="pronostico-grafico" className="sr-only">
-          Gráfico de los 7 días
+interface ForecastModelPanelProps {
+  /** El modelo elegido en el selector (responde al instante al clic). */
+  selectedModel: ForecastModel
+  onModelChange: (m: ForecastModel) => void
+}
+
+/** Lo que pocos necesitan: el selector de modelo y de dónde salen los datos. Va dentro de "Más detalle". */
+export function ForecastModelPanel({ selectedModel, onModelChange }: ForecastModelPanelProps) {
+  return (
+    <div className="space-y-5">
+      {/* Modelo: el consenso es el pronóstico; ver GFS o ECMWF por separado es para comparar. */}
+      <section aria-labelledby="pronostico-modelo" className="space-y-2">
+        <h3 id="pronostico-modelo" className="text-sm font-medium" style={{ color: 'var(--color-foreground)' }}>
+          Modelo
         </h3>
-        <Forecast7dChart days={days} />
+        <div className="space-y-1.5">
+          <h4 className="text-xs font-semibold" style={{ color: 'var(--color-foreground)' }}>
+            Consenso Modelos Predictivos
+          </h4>
+          <p className="text-xs leading-relaxed" style={{ color: 'var(--color-muted-foreground)' }}>
+            El consenso toma la temperatura del promedio de GFS y ECMWF; la lluvia, el viento y el ícono siguen a ECMWF. Los días 5 a 7 son una tendencia: la lluvia se muestra en franjas y puede cambiar.
+          </p>
+          <p className="text-xs leading-relaxed" style={{ color: 'var(--color-muted-foreground)' }}>
+            ECMWF es el modelo europeo y, según la verificación del propio ECMWF en 101 estaciones de Argentina (2020–2024), es el que mejor acierta temperatura y viento en el país. En una medición propia de SkyPulse (14 estaciones, un año), el promedio de los dos modelos acertó mejor la temperatura máxima que ECMWF solo; por eso la temperatura es el promedio. GFS es el modelo de EE. UU. y acierta parecido en lluvia.
+          </p>
+        </div>
+        <Segmented
+          label="Modelo de pronóstico"
+          options={MODEL_OPTIONS}
+          selected={selectedModel}
+          onSelect={onModelChange}
+        />
       </section>
 
-      {/* Avanzado: lo que pocos necesitan en el celular. Si hay otro modelo elegido, el resumen lo dice. */}
-      <details className="group" style={{ borderTop: '1px solid var(--color-border)' }}>
-        <summary
-          className="px-5 min-h-[44px] flex items-center justify-between gap-3 cursor-pointer select-none text-sm list-none [&::-webkit-details-marker]:hidden"
-          style={{ color: 'var(--color-muted-foreground)' }}
-        >
-          <span>
-            <span className="font-medium" style={{ color: 'var(--color-foreground)' }}>Avanzado</span>
-            <span className="ml-2 text-xs">
-              {selectedModel === 'consensus' ? 'modelos' : `modelo ${modelLabel}`}
-            </span>
-          </span>
-          <ChevronDown size={16} aria-hidden="true" className="shrink-0 transition-transform motion-reduce:transition-none group-open:rotate-180" />
-        </summary>
-
-        <div className="px-5 pb-5 pt-1 space-y-5">
-          {/* Modelo: el consenso es el pronóstico; ver GFS o ECMWF por separado es para comparar. */}
-          <section aria-labelledby="pronostico-modelo" className="space-y-2">
-            <h3 id="pronostico-modelo" className="text-sm font-medium" style={{ color: 'var(--color-foreground)' }}>
-              Modelo
-            </h3>
-            <div className="space-y-1.5">
-              <h4 className="text-xs font-semibold" style={{ color: 'var(--color-foreground)' }}>
-                Consenso Modelos Predictivos
-              </h4>
-              <p className="text-xs leading-relaxed" style={{ color: 'var(--color-muted-foreground)' }}>
-                El consenso toma la temperatura del promedio de GFS y ECMWF; la lluvia, el viento y el ícono siguen a ECMWF. Los días 5 a 7 son una tendencia: la lluvia se muestra en franjas y puede cambiar.
-              </p>
-              <p className="text-xs leading-relaxed" style={{ color: 'var(--color-muted-foreground)' }}>
-                ECMWF es el modelo europeo y, según la verificación del propio ECMWF en 101 estaciones de Argentina (2020–2024), es el que mejor acierta temperatura y viento en el país. En una medición propia de SkyPulse (14 estaciones, un año), el promedio de los dos modelos acertó mejor la temperatura máxima que ECMWF solo; por eso la temperatura es el promedio. GFS es el modelo de EE. UU. y acierta parecido en lluvia.
-              </p>
-            </div>
-            <Segmented
-              label="Modelo de pronóstico"
-              options={MODEL_OPTIONS}
-              selected={selectedModel}
-              onSelect={onModelChange}
-            />
-          </section>
-
-          {/* FRA-347: the page that explains every source, for whoever wants to learn more. */}
-          <Link
-            to={DATA_PAGE_PATH}
-            className="inline-flex min-h-[44px] items-center text-xs underline hover:opacity-80"
-            style={{ color: 'var(--color-muted-foreground)' }}
-          >
-            Más sobre de dónde salen los datos
-          </Link>
-        </div>
-      </details>
+      {/* FRA-347: the page that explains every source, for whoever wants to learn more. */}
+      <Link
+        to={DATA_PAGE_PATH}
+        className="inline-flex min-h-[44px] items-center text-xs underline hover:opacity-80"
+        style={{ color: 'var(--color-muted-foreground)' }}
+      >
+        Más sobre de dónde salen los datos
+      </Link>
     </div>
   )
 }

@@ -39,6 +39,9 @@ const BAND_LABEL: Record<string, string> = {
 /** 8-point compass in Spanish, clockwise from the north (same sectors as the backend). */
 const COMPASS_ES = ['norte', 'noreste', 'este', 'sudeste', 'sur', 'sudoeste', 'oeste', 'noroeste'] as const
 
+/** The same 8 sectors, abbreviated in Spanish (O for oeste, never the English W). */
+const COMPASS_ABBR_ES = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'] as const
+
 /** What a row needs from a day; every field may be missing in an incomplete response. */
 export type RowDay = Partial<
   Pick<
@@ -119,6 +122,65 @@ export function windDirectionEs(deg: number | null | undefined): string | null {
   if (!isNumber(deg)) return null
   const normalized = ((deg % 360) + 360) % 360
   return COMPASS_ES[Math.floor((normalized + 22.5) / 45) % COMPASS_ES.length]
+}
+
+/** Where the wind comes from, abbreviated in Spanish ("NE", "SO"); null without a direction. */
+export function windAbbrEs(deg: number | null | undefined): string | null {
+  if (!isNumber(deg)) return null
+  const normalized = ((deg % 360) + 360) % 360
+  return COMPASS_ABBR_ES[Math.floor((normalized + 22.5) / 45) % COMPASS_ABBR_ES.length]
+}
+
+/** The wind chip of a day row: short label to read at a glance, the full sentence for screen readers. */
+export interface WindChip {
+  /** "23 km/h del NE", "17 km/h", "Calma"; with " · rota y aumenta" when highlighted. */
+  label: string
+  /** The same as describeWind's text ("Viento 23 km/h del noreste"), read instead of the label. */
+  spoken: string
+  /** Degrees the wind comes from, to point the arrow; null without a direction or when calm. */
+  deg: number | null
+  highlight: boolean
+}
+
+/** The wind of a day as a chip: same rules as describeWind, with the abbreviated direction. */
+export function describeWindChip(day: RowDay, previous?: RowDay): WindChip | null {
+  const wind = describeWind(day, previous)
+  if (wind === null) return null
+  const kmh = Math.round(day.wind_speed_max ?? 0)
+  if (kmh === 0) return { label: CALM, spoken: CALM, deg: null, highlight: false }
+  const abbr = windAbbrEs(day.wind_dir_dominant_deg)
+  const base = `${kmh}${NBSP}km/h${abbr ? ` del${NBSP}${abbr}` : ''}`
+  return {
+    label: wind.highlight ? `${base} · ${ROTATES_AND_RISES}` : base,
+    spoken: wind.text,
+    deg: abbr ? (day.wind_dir_dominant_deg as number) : null,
+    highlight: wind.highlight,
+  }
+}
+
+/** Lowest minimum and highest maximum of the list, for the temperature bars; null without temperatures. */
+export function weekRange(days: ReadonlyArray<Partial<Pick<DailyEntry, 'temp_min' | 'temp_max'>>>): { min: number; max: number } | null {
+  const values = days.flatMap((day) => [day.temp_min, day.temp_max]).filter(isNumber)
+  if (values.length === 0) return null
+  const min = Math.min(...values)
+  const max = Math.max(...values)
+  return { min, max }
+}
+
+/**
+ * Where a day's bar starts and how wide it is, in percent of the week's range. A week with a single
+ * temperature draws a full bar instead of dividing by zero; a missing temperature draws nothing.
+ */
+export function tempBar(
+  day: Partial<Pick<DailyEntry, 'temp_min' | 'temp_max'>>,
+  range: { min: number; max: number } | null,
+): { left: number; width: number } | null {
+  if (range === null || !isNumber(day.temp_min) || !isNumber(day.temp_max)) return null
+  const span = range.max - range.min
+  if (span <= 0) return { left: 0, width: 100 }
+  const left = ((day.temp_min - range.min) / span) * 100
+  const width = ((day.temp_max - day.temp_min) / span) * 100
+  return { left: Math.max(0, Math.min(100, left)), width: Math.max(0, Math.min(100 - left, width)) }
 }
 
 function rotatesAndRises(day: RowDay, previous: RowDay | undefined): boolean {

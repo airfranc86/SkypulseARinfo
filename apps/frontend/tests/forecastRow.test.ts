@@ -5,7 +5,11 @@ import {
   describeRain,
   describeRow,
   describeWind,
+  describeWindChip,
   isFirstTrendDay,
+  tempBar,
+  weekRange,
+  windAbbrEs,
   windDirectionEs,
   type RowDay,
 } from '../src/lib/forecastRow.ts'
@@ -307,4 +311,44 @@ test('isFirstTrendDay: tolera días sin la marca', () => {
   const days: RowDay[] = [{}, { is_trend: true }]
   assert.equal(isFirstTrendDay(days, 0), false)
   assert.equal(isFirstTrendDay(days, 1), true)
+})
+
+// ── Día a día: viento en chip y barra de temperatura ─────────────────────────
+
+test('windAbbrEs: the 8 points in Spanish, W as O', () => {
+  assert.equal(windAbbrEs(0), 'N')
+  assert.equal(windAbbrEs(45), 'NE')
+  assert.equal(windAbbrEs(225), 'SO')
+  assert.equal(windAbbrEs(270), 'O')
+  assert.equal(windAbbrEs(315), 'NO')
+  assert.equal(windAbbrEs(359), 'N')
+  assert.equal(windAbbrEs(null), null)
+})
+
+test('describeWindChip: km/h always with where the wind comes from', () => {
+  const chip = describeWindChip({ wind_speed_max: 23.4, wind_dir_dominant_deg: 45 })
+  assert.equal(chip?.label, `23${_}km/h del${_}NE`)
+  assert.equal(chip?.deg, 45)
+  assert.equal(chip?.highlight, false)
+  assert.ok(chip?.spoken.includes('noreste'))
+})
+
+test('describeWindChip: no speed, no chip', () => {
+  assert.equal(describeWindChip({ wind_speed_max: null, wind_dir_dominant_deg: 45 }), null)
+})
+
+test('weekRange and tempBar: the bar sits inside the week\'s range', () => {
+  const days = [
+    { temp_min: 10, temp_max: 20 },
+    { temp_min: 14, temp_max: 30 },
+  ]
+  const range = weekRange(days)
+  assert.deepEqual(range, { min: 10, max: 30 })
+  assert.deepEqual(tempBar(days[0], range), { left: 0, width: 50 })
+  assert.deepEqual(tempBar(days[1], range), { left: 20, width: 80 })
+})
+
+test('weekRange: no temperatures, no range and no bar', () => {
+  assert.equal(weekRange([{ temp_min: null, temp_max: null }]), null)
+  assert.equal(tempBar({ temp_min: 10, temp_max: 20 }, null), null)
 })
