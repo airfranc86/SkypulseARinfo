@@ -308,11 +308,12 @@ function AppHeader({ navTools, geoLoading, geoError, selectCity, detectLocation 
         </div>
         {CONFIG_ALERTAS.visible && <CampanaAvisos />}
       </div>
-      {/* Location error: in the header flow, so it pushes the nav down instead of covering it.
+      {/* Location error, in gray: the city on screen still works, so it is a note and not a failure.
+          In the header flow, so it pushes the nav down instead of covering it.
           The status region is always mounted so screen readers announce the text when it appears. */}
       <div role="status" className="max-w-5xl mx-auto px-4">
         {geoError && (
-          <p className="-mt-1 pb-2 text-xs text-[var(--color-destructive)]">{geoError}</p>
+          <p className="-mt-1 pb-2 text-xs text-[var(--color-muted-foreground)]">{geoError}</p>
         )}
       </div>
       <InfiniteNavRail tools={navTools} catalog={NAV_CATALOG} />
