@@ -41,6 +41,8 @@ _STORM_WMO_CODES = {95, 96, 99}
 # dominadas por CAPE — es la evidencia regional más directa que hay a favor
 # de mantenerlo, así que no se toca.
 _CAPE_STORM_THRESHOLD_J_KG = 1000.0
+# Desde 2026-12-15 el veto de las herramientas (_has_storm_risk) ya no usa el CAPE
+# solo: daba tormentas falsas en tardes de verano. El corte queda documentado acá.
 
 # Condiciones favorables para granizo (dashboard de Previsión, un solo nivel). Es una INFERENCIA
 # propia, no un estándar validado: el corte de CAPE de 1000 J/kg sale de Elkins y Hence 2024
@@ -111,20 +113,18 @@ def compute_convective_risk(cape_j_kg: float | None) -> ConvectiveRisk:
 
 def _has_storm_risk(weather_code: int | None, cape_j_kg: float | None) -> bool:
     """
-    Ninguna de las 3 herramientas de esta página miraba el tipo de fenómeno —
-    solo milímetros de lluvia. Eso permitía que un pronóstico de tormenta con
-    granizo pasara como "Excelente" si temperatura/humedad/viento eran buenos.
+    Veto de tormenta de las 3 herramientas (tender ropa, lavar el auto, deporte).
 
-    Veto por CAPE: usa compute_convective_risk != "low" en vez de comparar
-    contra _CAPE_STORM_THRESHOLD_J_KG directamente — el corte "low" de esa
-    función es exactamente el mismo umbral (1000 J/kg), así que el veto no
-    cambia de comportamiento.
+    Solo veta cuando el modelo pronostica tormenta (código WMO 95/96/99). El
+    CAPE solo ya no alcanza: en verano pasa de 1000 J/kg casi todas las tardes
+    y marcaba "Tormenta eléctrica" en días sin tormenta en ningún modelo (caso
+    real Córdoba 15/12/2026: miércoles con 6 % de probabilidad de lluvia y sin
+    códigos de tormenta). El parámetro cape_j_kg se mantiene para no cambiar
+    la firma de los llamadores; el aviso push de tormenta tiene su propia regla
+    (app/services/alertas) y no depende de esta función.
     """
-    if weather_code is not None and weather_code in _STORM_WMO_CODES:
-        return True
-    if compute_convective_risk(cape_j_kg) != "low":
-        return True
-    return False
+    del cape_j_kg  # sin uso a propósito, ver docstring
+    return is_storm_wmo_code(weather_code)
 
 
 # ---------------------------------------------------------------------------
