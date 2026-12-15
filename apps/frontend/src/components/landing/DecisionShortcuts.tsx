@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
-import { Activity, Car, ChevronRight, Shirt, Waves, type LucideIcon } from 'lucide-react'
-import { DECISION_SHORTCUTS, QUAKE_SHORTCUT, type LandingShortcut } from '@/lib/landingNow'
+import { Activity, Car, Shirt, Waves, type LucideIcon } from 'lucide-react'
+import { DECISION_SHORTCUTS, type LandingShortcut } from '@/lib/landingNow'
 import { NAV_PILL_COLORS, type NavRoute } from '@/lib/navContrast'
 
 const ICON: Record<LandingShortcut['id'], LucideIcon> = {
@@ -16,15 +16,17 @@ const accent = (to: string): string => NAV_PILL_COLORS[to as NavRoute]?.accent ?
 const FOCUS_RING =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--color-primary)]'
 
-/** From the "now" to the decision: three everyday questions and the earthquake access. */
+/**
+ * From the "now" to the decision: three everyday questions. The red earthquake access left this spot
+ * (visual hierarchy audit, 15/12/2026): Terremotos stays in the Riesgos group of the catalog.
+ */
 export function DecisionShortcuts() {
-  const QuakeIcon = ICON.quake
   return (
     <nav aria-labelledby="landing-shortcuts-title" className="mt-4">
       <p
         id="landing-shortcuts-title"
         className="mb-2 text-xs font-medium tracking-widest uppercase"
-        style={{ color: 'rgba(200,168,75,0.85)' }}
+        style={{ color: 'var(--color-muted-foreground)' }}
       >
         ¿Qué querés hacer hoy?
       </p>
@@ -46,19 +48,6 @@ export function DecisionShortcuts() {
           )
         })}
       </ul>
-      <Link
-        to={QUAKE_SHORTCUT.to}
-        className={`mt-2 flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors motion-reduce:transition-none hover:bg-[color:rgba(224,85,69,0.1)] ${FOCUS_RING}`}
-        style={{ border: '1px solid rgba(224,85,69,0.28)', color: 'var(--color-foreground)' }}
-      >
-        <QuakeIcon size={20} strokeWidth={1.75} className="shrink-0" style={{ color: accent(QUAKE_SHORTCUT.to) }} aria-hidden="true" />
-        <span className="font-medium">{QUAKE_SHORTCUT.label}</span>
-        <span className="ml-auto flex items-center gap-1" style={{ color: 'var(--color-muted-foreground)' }}>
-          {/* Only with room: on phones the question stays on one line. */}
-          <span className="hidden sm:inline">{QUAKE_SHORTCUT.hint}</span>
-          <ChevronRight size={18} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
-        </span>
-      </Link>
     </nav>
   )
 }

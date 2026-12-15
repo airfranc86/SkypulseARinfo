@@ -3,7 +3,7 @@
  * (0 = ground, at the bottom and widest; 3 = space, at the top and narrowest), so the layer reads
  * without relying on color. Decorative: always aria-hidden, the label names the tool.
  *
- * Step colors come from CSS custom properties set by the context (`.layer-pill`, `.tool-card__tag`):
+ * Step colors come from CSS custom properties set by the context (`.layer-pill`):
  * `--glyph-lit` for the lit step and `--glyph-dim` for the others.
  */
 import type { LayerLevel } from '@/lib/toolRegistry'

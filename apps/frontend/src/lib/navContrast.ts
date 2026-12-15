@@ -189,7 +189,7 @@ export function oklchHue(hex: string): number {
 
 /**
  * CSS custom properties for a layer pill or card, in one place: the component spreads them inline and
- * `index.css` (`.layer-pill`, `.tool-card--layer`) turns them into tint, border, glyph and states.
+ * `index.css` (`.layer-pill`) turns them into tint, border, glyph and states.
  */
 export function layerCssVars(colors: PillColors, ink: string): Record<string, string> {
   const { accent, label } = colors

@@ -301,47 +301,6 @@ body::before {
   outline-offset: 2px;
 }
 
-/* Layer cards make room for the altimeter strip on the left edge. */
-.tool-card--layer {
-  padding-left: 30px;
-}
-
-.tool-card__altimeter {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 12px;
-}
-
-.tool-card__segment {
-  flex: 1;
-  background-color: var(--layer-altimeter-dim);
-}
-
-.tool-card__segment--lit {
-  background-color: var(--layer);
-}
-
-.tool-card__tag {
-  --glyph-lit: var(--layer);
-  --glyph-dim: var(--layer-tag-dim);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 0 8px;
-  padding: 3px 9px 3px 7px;
-  border-radius: 9999px;
-  background-color: var(--layer-tag);
-  color: var(--layer-label);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .layer-pill,
   .tool-card {
