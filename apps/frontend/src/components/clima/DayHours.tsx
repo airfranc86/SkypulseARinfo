@@ -76,7 +76,10 @@ function HourCard({ entry, isNow, gustFromDeg }: { entry: HourlyEntry; isNow: bo
         className={cn('text-xs', isNow ? 'font-semibold' : 'font-medium')}
         style={{ color: isNow ? 'var(--color-primary)' : 'var(--color-muted-foreground)' }}
       >
-        {isNow ? 'Ahora' : entry.hour_label}
+        {/* La hora en curso se marca con el borde dorado pero lleva su hora: "Ahora" ya es lo medido
+            arriba en el héroe, y esta tarjeta es lo que dice el modelo para esa hora. */}
+        {entry.hour_label}
+        {isNow && <span className="sr-only"> (hora en curso)</span>}
       </span>
       <WeatherIcon
         code={entry.icon}

@@ -221,9 +221,11 @@ function alertLine(alerta: SmnAlerta, others: number, nowMs: number): VerdictLin
   return { ...line('alert', ...parts), level }
 }
 
-/** Que "hasta las 21:00" o "hasta el sáb 23:00" no se partan entre dos renglones. */
+/** Que "hasta las 21:00", "mañana a las 03:00" o "hasta el sáb 23:00" no se partan entre dos renglones. */
 function keepTogether(text: string): string {
-  return text.replaceAll('las ', `las${NBSP}`).replace(/\b(lun|mar|mié|jue|vie|sáb|dom) /g, `$1${NBSP}`)
+  return text
+    .replaceAll('mañana a ', `mañana${NBSP}a${NBSP}`)
+    .replaceAll('las ', `las${NBSP}`).replace(/\b(lun|mar|mié|jue|vie|sáb|dom) /g, `$1${NBSP}`)
 }
 
 /**

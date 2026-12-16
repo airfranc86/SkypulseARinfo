@@ -1,9 +1,9 @@
 import { Component, type ReactNode } from 'react'
 
-interface Props {
-  children: ReactNode
-  fallbackMessage: string
-}
+type Props =
+  | { children: ReactNode; fallbackMessage: string; silent?: false }
+  /** Para lo decorativo (el fondo animado): si falla, no se muestra nada y la página sigue. */
+  | { children: ReactNode; silent: true; fallbackMessage?: never }
 
 interface State {
   hasError: boolean
@@ -23,6 +23,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   render(): ReactNode {
     if (this.state.hasError) {
+      if (this.props.silent) return null
       return (
         <div
           className="rounded-xl p-4 text-sm text-center space-y-2"
