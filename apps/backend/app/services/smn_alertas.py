@@ -40,9 +40,11 @@ Design:
     get the RSS (seen on 2026-12-03; a unique query string does not get around it). So an
     index that downloads but is rejected is asked again after a short pause, up to
     `_FEED_ATTEMPTS` requests per refresh; each rejection logs the HTTP status, the content
-    type and encoding, the Cloudflare cache status, the size and the first bytes. A feed
-    that never arrived (network, HTTP status, 429, byte cap) is not asked again. CAP
-    document bodies are never logged.
+    type and encoding, the Cloudflare cache status, the size and the first bytes. An index
+    that answers 502, 503 or 504 is asked again after a longer pause, up to
+    `_FEED_SERVER_ERROR_ATTEMPTS` requests per refresh. Any other feed that never arrived
+    (network, another HTTP status, 429, byte cap) is not asked again. CAP document bodies
+    are never logged.
   - A refresh holds the single-flight lock, so downloading the CAP documents has a time
     budget; whatever finished is kept and the rest is retried on the next refresh.
   - The SMN answers 429 beyond "200 requests every 10 minutes for XML feeds" (seen on
@@ -67,7 +69,7 @@ from types import MappingProxyType
 from typing import Final
 from urllib.parse import unquote, urljoin, urlsplit
 
-from httpx import Response, TimeoutException
+from httpx import HTTPStatusError, Response, TimeoutException
 from pydantic import ValidationError
 
 from app.core import usage_counter
@@ -96,6 +98,12 @@ _HEADERS: Final = {
 # Requests for one read of the index while what arrives is not the feed, and the pause between.
 _FEED_ATTEMPTS: Final = 3
 _FEED_RETRY_PAUSE_SECONDS: Final = 1.0
+# The index answered 502, 503 or 504 (the SMN's server or its CDN, not us): seen on 2026-12-14
+# and 2026-12-15, each time a whole alert run lost. It is asked again within the same read,
+# up to this many requests in all, with a longer pause than for a rejected body.
+_FEED_SERVER_ERROR_STATUSES: Final = frozenset({502, 503, 504})
+_FEED_SERVER_ERROR_ATTEMPTS: Final = 3
+_FEED_SERVER_ERROR_PAUSE_SECONDS: Final = 5.0
 # How much of a rejected feed index is logged.
 _REJECTED_PREVIEW_BYTES: Final = 100
 # Links logged from a rejected index. Both repetitions are bounded, so a large body
@@ -749,19 +757,36 @@ def _html_feed_items(body: bytes, feed_url: str) -> FeedItems | None:
 async def _read_feed(feed_url: str) -> FeedItems:
     """Read the RSS index, asking again while what downloads is not the feed.
 
-    Only a rejected body is retried; whatever `_get_bytes` raises goes straight up.
+    A rejected body is asked again up to `_FEED_ATTEMPTS` requests, a timeout once more and a
+    502/503/504 up to `_FEED_SERVER_ERROR_ATTEMPTS` requests; anything else `_get_bytes` raises
+    (network, 429, other HTTP status, size cap) goes straight up.
     Raises `CapParseError` when the last attempt is rejected too.
     """
     attempt = 1
     timed_out = False
+    server_errors = 0
     while True:
         try:
             body, origin = await _get_bytes(feed_url, _FEED_MAX_BYTES)
         except TimeoutException:
             if timed_out:
                 raise
-            timed_out = True  # a slow answer is asked once more; anything else goes straight up
+            timed_out = True  # a slow answer is asked once more
             await asyncio.sleep(_FEED_RETRY_PAUSE_SECONDS)
+            continue
+        except HTTPStatusError as exc:
+            if exc.response.status_code not in _FEED_SERVER_ERROR_STATUSES:
+                raise
+            server_errors += 1
+            if server_errors >= _FEED_SERVER_ERROR_ATTEMPTS:
+                raise
+            logger.info(
+                "smn_alertas: feed answered HTTP %d (attempt %d of %d), asking again",
+                exc.response.status_code,
+                server_errors,
+                _FEED_SERVER_ERROR_ATTEMPTS,
+            )
+            await asyncio.sleep(_FEED_SERVER_ERROR_PAUSE_SECONDS)
             continue
         if _is_no_alerts_page(body):
             return FeedItems(guids=(), skipped=0)

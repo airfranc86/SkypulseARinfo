@@ -152,6 +152,7 @@ def _clean_state(monkeypatch: pytest.MonkeyPatch):
     The pause between feed attempts is zeroed so a rejected feed does not slow the suite.
     """
     monkeypatch.setattr(mod, "_FEED_RETRY_PAUSE_SECONDS", 0.0, raising=False)
+    monkeypatch.setattr(mod, "_FEED_SERVER_ERROR_PAUSE_SECONDS", 0.0, raising=False)
     mod.reset_cache()
     yield
     mod.reset_cache()
@@ -777,7 +778,7 @@ class TestGetSmnAlertas:
 
         assert result.available is True
         assert [a.tipo for a in result.alertas] == ["Tormentas"]
-        assert feed.call_count == 2
+        assert feed.call_count == 4  # one clean read, then a 503 asked three times
 
     async def test_feed_down_with_a_stale_cache_is_unavailable(self, clock: _Clock):
         with respx.mock(assert_all_called=False) as mock:
@@ -870,11 +871,11 @@ class TestGetSmnAlertas:
             feed = mock.get(_FEED_URL).mock(return_value=httpx.Response(503))
             await get_smn_alertas()
             await get_smn_alertas()
-            assert feed.call_count == 1
+            assert feed.call_count == 3  # one refresh: a 503 is asked three times
             clock.advance(61)
             await get_smn_alertas()
 
-        assert feed.call_count == 2
+        assert feed.call_count == 6
 
     async def test_repeated_failures_back_off_1_2_4_8_then_10_minutes(
         self, clock: _Clock
@@ -959,7 +960,7 @@ class TestGetSmnAlertas:
             await get_smn_alertas()
 
         assert ok.available is True
-        assert feed.call_count == reads_before + 1
+        assert feed.call_count == reads_before + 3  # one refresh, a 503 asked three times
 
     async def test_uninitialised_http_client_is_unavailable_not_an_exception(
         self, clock: _Clock
@@ -1091,6 +1092,72 @@ class TestGetSmnAlertas:
     ):
         with respx.mock(assert_all_called=False) as mock:
             feed = mock.get(_FEED_URL).mock(side_effect=httpx.ReadTimeout("slow"))
+            result = await get_smn_alertas()
+
+        assert result.available is False
+        assert feed.call_count == 2
+
+    @pytest.mark.parametrize("status", [502, 503, 504])
+    async def test_an_index_that_answers_a_server_error_once_is_asked_again(
+        self, clock: _Clock, status: int
+    ):
+        with respx.mock(assert_all_called=False) as mock:
+            feed = mock.get(_FEED_URL).mock(
+                side_effect=[httpx.Response(status), _feed_response(ZONDA)]
+            )
+            _doc_route(mock, ZONDA)
+            result = await get_smn_alertas()
+
+        assert result.available is True
+        assert [a.tipo for a in result.alertas] == ["Viento Zonda"]
+        assert feed.call_count == 2
+
+    async def test_an_index_that_answers_503_twice_is_read_on_the_third_request(
+        self, clock: _Clock
+    ):
+        with respx.mock(assert_all_called=False) as mock:
+            feed = mock.get(_FEED_URL).mock(
+                side_effect=[
+                    httpx.Response(503),
+                    httpx.Response(503),
+                    _feed_response(ZONDA),
+                ]
+            )
+            _doc_route(mock, ZONDA)
+            result = await get_smn_alertas()
+
+        assert result.available is True
+        assert feed.call_count == 3
+
+    async def test_an_index_that_keeps_answering_503_stops_after_three_requests(
+        self,
+        clock: _Clock,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ):
+        pauses: list[float] = []
+
+        async def record(seconds: float) -> None:
+            pauses.append(seconds)
+
+        monkeypatch.setattr(mod, "_FEED_SERVER_ERROR_PAUSE_SECONDS", 5.0)
+        monkeypatch.setattr(mod.asyncio, "sleep", record)
+        with respx.mock(assert_all_called=False) as mock:
+            feed = mock.get(_FEED_URL).mock(return_value=httpx.Response(503))
+            with caplog.at_level(logging.INFO, logger="app.services.smn_alertas"):
+                result = await get_smn_alertas()
+
+        assert result.available is False and result.alertas == []
+        assert feed.call_count == 3
+        assert pauses == [5.0, 5.0]  # between requests, never after the last one
+        assert caplog.text.count("asking again") == 2
+        assert caplog.text.count("feed read failed") == 1
+
+    async def test_a_429_after_a_503_is_not_asked_again(self, clock: _Clock):
+        with respx.mock(assert_all_called=False) as mock:
+            feed = mock.get(_FEED_URL).mock(
+                side_effect=[httpx.Response(503), httpx.Response(429), _feed_response(ZONDA)]
+            )
             result = await get_smn_alertas()
 
         assert result.available is False
@@ -1381,11 +1448,12 @@ class TestGetSmnAlertas:
     @pytest.mark.parametrize(
         "outcome",
         [
-            httpx.Response(503),
+            httpx.Response(500),
             httpx.Response(429),
             httpx.Response(302, headers={"location": "https://elsewhere.example/"}),
-        ],  # a timeout is asked once more: see test_an_index_that_times_out_*
-        ids=["503", "429", "redirect"],
+        ],  # a timeout and a 502/503/504 are asked again: see test_an_index_that_times_out_*
+        # and test_an_index_that_answers_*
+        ids=["500", "429", "redirect"],
     )
     async def test_a_feed_that_never_arrived_is_not_asked_again(
         self, clock: _Clock, outcome: httpx.Response | Exception
