@@ -126,8 +126,16 @@ export function Threads({
     const container = containerRef.current
     if (!container) return
 
-    const renderer = new Renderer({ alpha: true })
+    // Sin WebGL (GPU apagada, navegador sin aceleración, contexto perdido) ogl tira un TypeError en el
+    // constructor. Era un fondo decorativo que se llevaba puesta la página entera: sin WebGL, no hay fondo.
+    let renderer: Renderer
+    try {
+      renderer = new Renderer({ alpha: true })
+    } catch {
+      return
+    }
     const gl = renderer.gl
+    if (!gl) return
     gl.clearColor(0, 0, 0, 0)
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)

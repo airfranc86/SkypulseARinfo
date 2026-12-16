@@ -139,7 +139,7 @@ const alerta = (nivel: string, tipo: string, hasta: string | null = null) => ({
   nivel, tipo, fecha_desde: null, fecha_hasta: hasta, descripcion: '',
 })
 const ROJO = alerta('rojo', 'Tormentas', '2026-09-19T00:00:00Z') // hasta las 21:00 AR
-const NARANJA = alerta('naranja', 'Viento', '2026-09-20T02:00:00Z') // hasta el sáb 23:00 AR
+const NARANJA = alerta('naranja', 'Viento', '2026-09-20T02:00:00Z') // hasta mañana a las 23:00 AR
 const withAlerts = (entries: TestEntry[], alertas: ReturnType<typeof alerta>[]) =>
   buildVerdict(entries as never, NOW_MS, false, alertas as never)
 const plain = (lines: { text: string }[]) => norm(lines)
@@ -153,7 +153,7 @@ test('un aviso rojo es el titular y no hay línea de lluvia ni de "sin lluvia"',
 
 test('con aviso crítico la lluvia prevista tampoco entra: los avisos y el modelo no se contradicen', () => {
   assert.deepEqual(plain(withAlerts(hourly({ 2: 1.2, 3: 2.0, 4: 0.6 }), [NARANJA])), [
-    'Aviso naranja del SMN: Viento · hasta el sáb 23:00',
+    'Aviso naranja del SMN: Viento · hasta mañana a las 23:00',
   ])
 })
 
@@ -282,7 +282,7 @@ const alertaEntre = (nivel: string, tipo: string, desde: string | null, hasta: s
 })
 // Hora de referencia de los casos: 14:47 AR del 18/09/2026; el horizonte llega hasta las 00:00 del 20/09.
 const AMARILLO = alertaEntre('amarillo', 'Tormentas', ZONED('2026-09-19', '09:00'), ZONED('2026-09-19', '20:59'))
-const AMARILLO_LINE = 'Aviso amarillo del SMN: Tormentas · desde el sáb 09:00 hasta el sáb 20:59'
+const AMARILLO_LINE = 'Aviso amarillo del SMN: Tormentas · desde mañana a las 09:00 hasta las 20:59'
 const RAIN_16_18 = 'Lluvia débil prevista de 16:00 a 18:00 · ≈ 4 mm en total'
 
 test('un aviso amarillo no oculta el pronóstico: la lluvia va primero y el aviso al final', () => {
@@ -315,7 +315,7 @@ test('un aviso amarillo conserva la segunda línea de lluvia y el riesgo de torm
 
 test('amarillo + naranja: solo el naranja, sin repetir el amarillo ni contarlo', () => {
   assert.deepEqual(plain(withAlerts(hourly({ 2: 1.2 }), [AMARILLO, NARANJA])), [
-    'Aviso naranja del SMN: Viento · hasta el sáb 23:00',
+    'Aviso naranja del SMN: Viento · hasta mañana a las 23:00',
   ])
 })
 
@@ -323,7 +323,7 @@ test('varios críticos: el más grave y, a igual nivel, el que empieza antes', (
   const tarde = alertaEntre('naranja', 'Nevadas', ZONED('2026-09-19', '15:00'), ZONED('2026-09-19', '20:00'))
   const temprano = alertaEntre('naranja', 'Viento', ZONED('2026-09-19', '06:00'), ZONED('2026-09-19', '20:00'))
   assert.deepEqual(plain(withAlerts(hourly(), [tarde, temprano])), [
-    'Aviso naranja del SMN: Viento · desde el sáb 06:00 hasta el sáb 20:00 · +1 aviso más',
+    'Aviso naranja del SMN: Viento · desde mañana a las 06:00 hasta las 20:00 · +1 aviso más',
   ])
 })
 
@@ -365,7 +365,7 @@ test('un aviso que empieza después del fin de mañana no aparece; uno de mañan
   const nocheDeManana = alertaEntre('amarillo', 'Tormentas', ZONED('2026-09-19', '23:59'), ZONED('2026-09-20', '06:00'))
   assert.deepEqual(plain(withAlerts(rain, [nocheDeManana])), [
     RAIN_16_18,
-    'Aviso amarillo del SMN: Tormentas · desde el sáb 23:59 hasta el dom 06:00',
+    'Aviso amarillo del SMN: Tormentas · desde mañana a las 23:59 hasta el dom 06:00',
   ])
 })
 
@@ -427,7 +427,7 @@ test('caso Córdoba con el aviso amarillo: el pronóstico primero y el aviso al 
   assert.deepEqual(plain(lines), [
     'Lluvia débil prevista mañana de 12:00 a 18:00 · ≈ 7 mm en total',
     'Ráfagas de hasta 59 km/h mañana a las 15:00',
-    'Aviso amarillo del SMN: Tormentas · desde el mié 09:00 hasta el mié 20:59',
+    'Aviso amarillo del SMN: Tormentas · desde mañana a las 09:00 hasta las 20:59',
   ])
   assert.deepEqual(lines.map((l) => l.tone), ['rain', 'wind', 'alert'])
   assert.equal(lines[2].level, 'amarillo')
@@ -443,7 +443,7 @@ test('caso Córdoba sin aviso: la lluvia completa de 12:00 a 18:00 de mañana y 
 test('caso con aviso naranja (Río Cuarto): el aviso encabeza y no hay línea de lluvia', () => {
   const lines = buildVerdict(CBA_ENTRIES as never, CBA_NOW_MS, false, [RIO_CUARTO_NARANJA] as never)
   assert.deepEqual(plain(lines), [
-    'Aviso naranja del SMN: Tormentas · desde el mié 03:00 hasta el mié 08:59',
+    'Aviso naranja del SMN: Tormentas · desde mañana a las 03:00 hasta las 08:59',
     'Ráfagas de hasta 59 km/h mañana a las 15:00',
   ])
   assert.equal(lines[0].level, 'naranja')

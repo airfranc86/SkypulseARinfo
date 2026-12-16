@@ -253,24 +253,27 @@ function useNavTools(): NavRailItem[] {
 function ThreadsBackground() {
   const showThreads = useShowThreads()
   if (!showThreads) return null
+  // Si el shader falla (sin WebGL), se pierde el fondo y nada más: antes se desmontaba la app entera.
   return (
-    <div
-      aria-hidden="true"
-      style={{
-        position: 'fixed', inset: 0,
-        zIndex: 0, pointerEvents: 'none',
-        opacity: 0.28,
-      }}
-    >
-      <Suspense fallback={null}>
-        <Threads
-          color={THREADS_COLOR}
-          amplitude={2}
-          distance={0.3}
-          enableMouseInteraction={false}
-        />
-      </Suspense>
-    </div>
+    <ErrorBoundary silent>
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'fixed', inset: 0,
+          zIndex: 0, pointerEvents: 'none',
+          opacity: 0.28,
+        }}
+      >
+        <Suspense fallback={null}>
+          <Threads
+            color={THREADS_COLOR}
+            amplitude={2}
+            distance={0.3}
+            enableMouseInteraction={false}
+          />
+        </Suspense>
+      </div>
+    </ErrorBoundary>
   )
 }
 
@@ -333,6 +336,8 @@ function AppRoutes({ location, isFallback }: Pick<LocationState, 'location' | 'i
           <Routes>
             <Route path="/" element={<Landing location={location} isFallback={isFallback} />} />
             <Route path="/prevision" element={<PrevisionClima location={location} />} />
+            {/* Con tilde, como se escribe a mano. */}
+            <Route path="/previsión" element={<Navigate to="/prevision" replace />} />
             <Route path="/tender-ropa" element={<TenderRopa location={location} />} />
             <Route path="/sensacion-termica" element={<Navigate to="/prevision" replace />} />
             <Route path="/cota-de-nieve" element={<CotaDeNieve location={location} />} />

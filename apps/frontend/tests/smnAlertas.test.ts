@@ -5,6 +5,8 @@ import {
   alertSummary,
   criticalAlertas,
   criticalLevel,
+  alertStatus,
+  dedupeAlertas,
   headlineAlertas,
   isSmnUnavailable,
   smnAlertasLocation,
@@ -70,7 +72,7 @@ test('alertSummary: una oración por aviso crítico, para el lector de pantalla'
   ]
   assert.equal(
     alertSummary(input, NOW_MS),
-    'Aviso rojo del SMN: Tormentas, hasta las 21:00. Aviso naranja del SMN: Viento, hasta el sáb 23:00.',
+    'Aviso rojo del SMN: Tormentas, hasta las 21:00. Aviso naranja del SMN: Viento, hasta mañana a las 23:00.',
   )
   assert.equal(alertSummary([alerta('rojo', { tipo: 'Tormentas' })], NOW_MS), 'Aviso rojo del SMN: Tormentas.')
   assert.equal(alertSummary([alerta('amarillo')], NOW_MS), '')
@@ -81,7 +83,7 @@ test('vigenciaText: hasta hoy → hora; otro día → día y hora (hora argentin
   // 00:00Z del 19/09 = 21:00 del 18/09 en Buenos Aires
   assert.equal(vigenciaText(alerta('naranja', { hasta: '2026-09-19T00:00:00Z' }), NOW_MS), 'hasta las 21:00')
   // 02:00Z del 20/09 = 23:00 del sábado 19/09
-  assert.equal(vigenciaText(alerta('naranja', { hasta: '2026-09-20T02:00:00Z' }), NOW_MS), 'hasta el sáb 23:00')
+  assert.equal(vigenciaText(alerta('naranja', { hasta: '2026-09-20T02:00:00Z' }), NOW_MS), 'hasta mañana a las 23:00')
 })
 
 test('vigenciaText: si todavía no empezó, dice desde cuándo', () => {
@@ -181,4 +183,51 @@ test('showSmnSourceLink: el enlace al SMN cierra la página con pronóstico o co
   assert.equal(showSmnSourceLink(true, true), true)
   // Todavía cargando (esqueleto o reintento): no se monta, para no correrse hacia abajo después.
   assert.equal(showSmnSourceLink(false, false), false)
+})
+
+test('sortAlertas: a igual nivel, el que empieza antes; sin hora de inicio cuenta como vigente', () => {
+  const input = [
+    alerta('amarillo', { tipo: 'Tarde', desde: '2026-09-19T18:00:00Z' }),
+    alerta('amarillo', { tipo: 'Mañana', desde: '2026-09-19T09:00:00Z' }),
+    alerta('amarillo', { tipo: 'Ya' }),
+    alerta('naranja', { tipo: 'Grave', desde: '2026-09-20T09:00:00Z' }),
+  ]
+  assert.deepEqual(sortAlertas(input).map((a) => a.tipo), ['Grave', 'Ya', 'Mañana', 'Tarde'])
+})
+
+test('dedupeAlertas: el mismo aviso dos veces (aunque cambie un segundo) se ve una vez', () => {
+  const base = { nivel: 'Amarillo', tipo: 'Tormentas', descripcion: 'Tormentas fuertes.  Caída de granizo.' }
+  const input = [
+    { ...base, fecha_desde: '2026-09-19T12:00:00Z', fecha_hasta: '2026-09-19T23:59:59Z' },
+    { ...base, nivel: 'amarillo', fecha_desde: '2026-09-19T09:00:00-03:00', fecha_hasta: '2026-09-19T20:59:59.400-03:00', descripcion: 'Tormentas fuertes. Caída de granizo.' },
+    { ...base, fecha_desde: '2026-09-20T12:00:00Z', fecha_hasta: '2026-09-20T23:59:59Z' },
+    { ...base, tipo: 'Viento', fecha_desde: '2026-09-19T12:00:00Z', fecha_hasta: '2026-09-19T23:59:59Z' },
+  ]
+  const out = dedupeAlertas(input)
+  assert.equal(out.length, 3)
+  assert.equal(out[0], input[0])
+  assert.deepEqual(dedupeAlertas([]), [])
+})
+
+test('vigenciaText: el fin con segundos se redondea al minuto siguiente (08:59:59 → 09:00)', () => {
+  // 11:59:59Z del 19/09 = 08:59:59 del sábado; el aviso ya rige.
+  assert.equal(vigenciaText(alerta('amarillo', { hasta: '2026-09-19T11:59:59Z' }), NOW_MS), 'hasta mañana a las 09:00')
+  // 20:59 en punto queda 20:59.
+  assert.equal(vigenciaText(alerta('amarillo', { hasta: '2026-09-18T23:59:00Z' }), NOW_MS), 'hasta las 20:59')
+})
+
+test('vigenciaText: mañana se dice "mañana"; pasado mañana, el día; el fin del mismo día va sin repetir el día', () => {
+  const manana = alerta('amarillo', { desde: '2026-09-19T06:00:00Z', hasta: '2026-09-19T11:59:59Z' })
+  assert.equal(vigenciaText(manana, NOW_MS), 'desde mañana a las 03:00 hasta las 09:00')
+  const pasado = alerta('amarillo', { desde: '2026-09-20T12:00:00Z', hasta: '2026-09-21T09:00:00Z' })
+  assert.equal(vigenciaText(pasado, NOW_MS), 'desde el dom 09:00 hasta el lun 06:00')
+  const mismoDia = alerta('amarillo', { desde: '2026-09-20T12:00:00Z', hasta: '2026-09-20T23:59:59Z' })
+  assert.equal(vigenciaText(mismoDia, NOW_MS), 'desde el dom 09:00 hasta las 21:00')
+})
+
+test('alertStatus: vigente si ya empezó o no trae inicio; próximo si empieza después', () => {
+  assert.equal(alertStatus(alerta('rojo'), NOW_MS), 'vigente')
+  assert.equal(alertStatus(alerta('rojo', { desde: '2026-09-18T10:00:00Z' }), NOW_MS), 'vigente')
+  assert.equal(alertStatus(alerta('rojo', { desde: '2026-09-18T21:00:00Z' }), NOW_MS), 'proximo')
+  assert.equal(alertStatus(alerta('rojo'), Number.NaN), null)
 })

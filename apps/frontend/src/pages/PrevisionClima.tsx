@@ -5,7 +5,7 @@ import type { LocationState } from '@/hooks/useLocation'
 import { forecastNotes, formatClock } from '@/lib/weatherLabels'
 import { forecastUpdatedIso } from '@/lib/forecastAge'
 import { buildVerdict, entriesFromNow, gustsByDate, rainWindowsByDate } from '@/lib/weatherVerdict'
-import { criticalLevel, isSmnUnavailable, showSmnSourceLink } from '@/lib/smnAlertas'
+import { criticalLevel, dedupeAlertas, isSmnUnavailable, showSmnSourceLink } from '@/lib/smnAlertas'
 import { FadeContent } from '@/components/animated/FadeContent'
 import { ForecastAgeNotice } from '@/components/clima/ForecastAgeNotice'
 import { WeatherHero } from '@/components/clima/WeatherHero'
@@ -46,7 +46,8 @@ export function PrevisionClima({ location }: Props) {
 
   // Sin dato del SMN, "sin avisos" sería una afirmación que no podemos hacer.
   const alertasUnavailable = isSmnUnavailable(alertasError, alertasData)
-  const alertas = alertasUnavailable ? [] : (alertasData?.alertas ?? [])
+  // El backend ya trae cada aviso una vez (#200); esto es la red por si una copia se cuela igual.
+  const alertas = alertasUnavailable ? [] : dedupeAlertas(alertasData?.alertas ?? [])
   // Solo naranja y rojo cambian el peso del héroe (borde y brillo del color del aviso) y encabezan el veredicto.
   const severity = criticalLevel(alertas)
   const alertasNowMs = alertasData ? Date.parse(alertasData.fetched_at) : Number.NaN

@@ -57,12 +57,50 @@ export function alertLevel(nivel: string): AlertLevel {
   return Object.hasOwn(RANK, normalized) && normalized !== 'otro' ? (normalized as AlertLevel) : 'otro'
 }
 
-/** Avisos de más a menos graves. Estable dentro del mismo nivel y sin mutar la entrada. */
+/**
+ * Avisos de más a menos graves y, a igual nivel, el que empieza antes (el vigente antes que el que
+ * todavía no empezó). Un aviso sin hora de inicio cuenta como vigente. Estable y sin mutar la entrada.
+ */
 export function sortAlertas(alertas: SmnAlerta[]): SmnAlerta[] {
+  const startOf = (alerta: SmnAlerta) => parseZoned(alerta.fecha_desde) ?? Number.NEGATIVE_INFINITY
   return alertas
     .map((alerta, index) => ({ alerta, index }))
-    .sort((a, b) => RANK[alertLevel(a.alerta.nivel)] - RANK[alertLevel(b.alerta.nivel)] || a.index - b.index)
+    .sort(
+      (a, b) =>
+        RANK[alertLevel(a.alerta.nivel)] - RANK[alertLevel(b.alerta.nivel)] ||
+        startOf(a.alerta) - startOf(b.alerta) ||
+        a.index - b.index,
+    )
     .map(({ alerta }) => alerta)
+}
+
+const MINUTE_MS = 60_000
+
+/** Minuto de una fecha (redondeado), o el texto tal cual si no se puede leer con zona horaria. */
+function minuteKey(value: string | null): string {
+  const ms = parseZoned(value)
+  return ms === null ? (value ?? '').trim() : String(Math.round(ms / MINUTE_MS))
+}
+
+/**
+ * Un aviso por cada aviso real. El backend ya deduplica (#200), pero si otra fuente vuelve a traer el
+ * mismo aviso dos veces (una copia por zona publicada, a veces con un segundo de diferencia), acá se ve
+ * una vez: mismo nivel, fenómeno, inicio y fin al minuto y mismo texto. Se queda la primera copia.
+ */
+export function dedupeAlertas(alertas: SmnAlerta[]): SmnAlerta[] {
+  const seen = new Set<string>()
+  return alertas.filter((alerta) => {
+    const key = [
+      alertLevel(alerta.nivel),
+      (alerta.tipo ?? '').trim().toLowerCase(),
+      minuteKey(alerta.fecha_desde),
+      minuteKey(alerta.fecha_hasta),
+      (alerta.descripcion ?? '').trim().replace(/\s+/g, ' '),
+    ].join('|')
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
 }
 
 /** Los avisos críticos (naranja y rojo), del más grave al menos grave. */
@@ -162,10 +200,28 @@ function parseZoned(value: string | null): number | null {
   return Number.isNaN(ms) ? null : ms
 }
 
-/** "las 21:00" si es hoy (hora argentina), "el sáb 23:00" si es otro día. */
-function whenAr(ms: number, nowMs: number): string {
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * "las 21:00" si es hoy (hora argentina), "mañana a las 03:00" si es mañana, "el sáb 23:00" si es otro
+ * día: las mismas palabras que la lista de días ("Hoy", "Mañana", "lun"). Con `sameDayAs`, si cae el
+ * mismo día que esa otra hora, solo la hora ("desde mañana a las 03:00 hasta las 09:00").
+ */
+function whenAr(ms: number, nowMs: number, sameDayAs: number | null = null): string {
   const clock = arClock(ms)
-  return clock.day === arClock(nowMs).day ? `las ${clock.time}` : `el ${clock.weekday} ${clock.time}`
+  if (clock.day === arClock(nowMs).day || (sameDayAs !== null && clock.day === arClock(sameDayAs).day)) {
+    return `las ${clock.time}`
+  }
+  if (clock.day === arClock(nowMs + DAY_MS).day) return `mañana a las ${clock.time}`
+  return `el ${clock.weekday} ${clock.time}`
+}
+
+/**
+ * Fin del aviso para mostrar: el SMN cierra sus avisos al último segundo del tramo (08:59:59), que se
+ * lee como "08:59". Con segundos se redondea al minuto siguiente: "hasta las 09:00".
+ */
+function displayEnd(ms: number): number {
+  return ms % MINUTE_MS === 0 ? ms : Math.ceil(ms / MINUTE_MS) * MINUTE_MS
 }
 
 /**
@@ -175,12 +231,23 @@ function whenAr(ms: number, nowMs: number): string {
 export function vigenciaText(alerta: SmnAlerta, nowMs: number): string | null {
   if (!Number.isFinite(nowMs)) return null
   const desde = parseZoned(alerta.fecha_desde)
-  const hasta = parseZoned(alerta.fecha_hasta)
+  const rawHasta = parseZoned(alerta.fecha_hasta)
+  const hasta = rawHasta === null ? null : displayEnd(rawHasta)
   const notStarted = desde !== null && desde > nowMs
-  if (notStarted && hasta !== null) return `desde ${whenAr(desde, nowMs)} hasta ${whenAr(hasta, nowMs)}`
+  if (notStarted && hasta !== null) return `desde ${whenAr(desde, nowMs)} hasta ${whenAr(hasta, nowMs, desde)}`
   if (notStarted) return `desde ${whenAr(desde, nowMs)}`
   if (hasta !== null) return `hasta ${whenAr(hasta, nowMs)}`
   return null
+}
+
+/**
+ * Si el aviso ya rige ("vigente") o todavía no empezó ("proximo"). Sin hora de inicio se lo toma como
+ * vigente (el SMN lo publicó para ahora); sin hora de referencia válida no se dice nada.
+ */
+export function alertStatus(alerta: SmnAlerta, nowMs: number): 'vigente' | 'proximo' | null {
+  if (!Number.isFinite(nowMs)) return null
+  const desde = parseZoned(alerta.fecha_desde)
+  return desde !== null && desde > nowMs ? 'proximo' : 'vigente'
 }
 
 /**

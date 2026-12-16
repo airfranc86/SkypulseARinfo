@@ -1,5 +1,14 @@
 import { CircleAlert, Info, OctagonAlert, TriangleAlert, type LucideIcon } from 'lucide-react'
-import { LEVEL_COLOR, SMN_URL, alertLevel, alertSummary, sortAlertas, vigenciaText, type AlertLevel } from '@/lib/smnAlertas'
+import {
+  LEVEL_COLOR,
+  SMN_URL,
+  alertLevel,
+  alertStatus,
+  alertSummary,
+  sortAlertas,
+  vigenciaText,
+  type AlertLevel,
+} from '@/lib/smnAlertas'
 import type { SmnAlerta } from '@/lib/api'
 
 interface SmnAlertasBlockProps {
@@ -25,7 +34,13 @@ const STYLE: Record<AlertLevel, { Icon: LucideIcon; tint: string; border: string
   otro:     { Icon: Info,          tint: '14', border: '1px solid',   strong: false },
 }
 
-/** Avisos oficiales del SMN, mostrados tal cual vienen de la fuente — sin interpretación propia. */
+/**
+ * Avisos oficiales del SMN, mostrados tal cual vienen de la fuente — sin interpretación propia.
+ *
+ * Cada aviso es una línea: nivel, fenómeno y si ya rige o desde cuándo. El texto del SMN queda a un
+ * toque ("Ver detalle") para que los avisos no se coman la primera pantalla; el rojo lo muestra
+ * siempre, junto con el enlace a la fuente.
+ */
 export function SmnAlertasBlock({ alertas, unavailable = false, nowMs = Number.NaN, pending = false }: SmnAlertasBlockProps) {
   if (pending && !unavailable && alertas.length === 0) {
     return (
@@ -63,9 +78,11 @@ export function SmnAlertasBlock({ alertas, unavailable = false, nowMs = Number.N
           const color = LEVEL_COLOR[level]
           const { Icon, tint, border, strong } = STYLE[level]
           const vigencia = vigenciaText(alerta, nowMs)
+          const when = [alertStatus(alerta, nowMs) === 'vigente' ? 'Vigente' : null, vigencia].filter(Boolean).join(' · ')
+          const descripcion = (alerta.descripcion ?? '').trim()
           return (
             <li
-              key={i}
+              key={`${alerta.nivel}|${alerta.tipo}|${alerta.fecha_desde ?? ''}|${i}`}
               className="rounded-xl px-4 py-3 space-y-1.5"
               style={{ background: `${color}${tint}`, border: `${border} ${strong ? color : `${color}66`}` }}
             >
@@ -84,15 +101,31 @@ export function SmnAlertasBlock({ alertas, unavailable = false, nowMs = Number.N
                 >
                   {alerta.tipo}
                 </span>
-                {vigencia && (
+                {when && (
                   <span className="text-sm" style={{ color: 'var(--color-muted-foreground)' }}>
-                    · {vigencia}
+                    · {when}
                   </span>
                 )}
               </div>
-              <p className="text-sm leading-relaxed" style={{ color: 'var(--color-muted-foreground)' }}>
-                {alerta.descripcion}
-              </p>
+              {descripcion && level === 'rojo' && (
+                <p className="text-sm leading-relaxed" style={{ color: 'var(--color-muted-foreground)' }}>
+                  {descripcion}
+                </p>
+              )}
+              {descripcion && level !== 'rojo' && (
+                <details className="group">
+                  <summary
+                    className="inline-flex items-center min-h-[44px] -my-2 cursor-pointer text-sm underline underline-offset-2"
+                    style={{ color: 'var(--color-foreground)' }}
+                  >
+                    <span className="group-open:hidden">Ver detalle</span>
+                    <span className="hidden group-open:inline">Ocultar detalle</span>
+                  </summary>
+                  <p className="text-sm leading-relaxed" style={{ color: 'var(--color-muted-foreground)' }}>
+                    {descripcion}
+                  </p>
+                </details>
+              )}
               {level === 'rojo' && (
                 <a
                   href={SMN_URL}
