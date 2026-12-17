@@ -10,7 +10,7 @@ import { MAX_PREGUNTA, type ErrorPanel } from './cliente.ts'
 export const AVISO_PRIMER_USO = Object.freeze({
   titulo: 'Antes de preguntar',
   texto:
-    'Lo que escribís se envía a un proveedor de IA en EE. UU. para redactar la respuesta. No incluyas datos personales. No guardamos lo que escribís.',
+    'Lo que escribís se envía a un proveedor de IA en EE. UU. para redactar la respuesta. No incluyas datos personales. No guardamos lo que escribís. Si dictás con el micrófono, el audio lo transcribe el servicio de voz de tu navegador y nosotros solo recibimos el texto.',
   boton: 'Entendido',
 })
 
@@ -20,6 +20,35 @@ export const PLACEHOLDER_PREGUNTA = 'Preguntame por el clima, por ejemplo: ¿va 
 export const BOTON_ENVIAR = 'Preguntar'
 export const BOTON_CERRAR = 'Cerrar'
 export const TEXTO_ENVIANDO = 'Mora está pensando…'
+
+/** Dictation: the microphone button and what is said while it listens. */
+export const BOTON_HABLAR = 'Hablar'
+export const BOTON_DEJAR_DE_ESCUCHAR = 'Dejar de escuchar'
+export const TEXTO_ESCUCHANDO = 'Te escucho…'
+
+/**
+ * What to say when the browser's speech service fails: a plain sentence that always offers to write instead. `null` when
+ * the person caused it (the session was cancelled): there is nothing to say.
+ */
+export function textoDeErrorDeVoz(codigo: string): string | null {
+  switch (codigo) {
+    case 'aborted':
+      return null
+    case 'not-allowed':
+    case 'service-not-allowed':
+      return 'No tengo permiso para usar el micrófono. Activalo en tu navegador o escribí tu pregunta.'
+    case 'no-speech':
+      return 'No te escuché. Probá de nuevo o escribí tu pregunta.'
+    case 'audio-capture':
+      return 'No encuentro un micrófono. Escribí tu pregunta.'
+    case 'ocupado':
+      return 'La voz todavía está ocupada. Probá de nuevo en un momento o escribí tu pregunta.'
+    case 'network':
+      return 'No pude procesar la voz ahora. Escribí tu pregunta.'
+    default:
+      return 'No pude usar la voz en este navegador. Escribí tu pregunta.'
+  }
+}
 
 /** The heading over the quick answers shown when the model cannot answer. */
 export const TITULO_RESPUESTAS_RAPIDAS = 'Mientras tanto, esto es lo que ya tengo cargado'

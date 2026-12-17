@@ -4,10 +4,13 @@ import { MAX_PREGUNTA } from '@/lib/asistente/cliente'
 import {
   AVISO_PRIMER_USO,
   BOTON_CERRAR,
+  BOTON_DEJAR_DE_ESCUCHAR,
   BOTON_ENVIAR,
+  BOTON_HABLAR,
   ETIQUETA_PREGUNTA,
   PLACEHOLDER_PREGUNTA,
   TEXTO_ENVIANDO,
+  TEXTO_ESCUCHANDO,
   textoContador,
   textoDeError,
   textoEsperaBoton,
@@ -25,6 +28,15 @@ const FOCUS_RING =
 const COLOR_ERROR = 'color-mix(in srgb, var(--color-destructive) 78%, var(--color-foreground))'
 
 const BOTON_PRIMARIO = `inline-flex min-h-11 items-center justify-center rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-medium text-[var(--color-primary-foreground)] transition-colors hover:opacity-90 motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`
+
+/** Dictation: shown only where the browser can do it. */
+export interface VozPanel {
+  soportado: boolean
+  escuchando: boolean
+  /** A sentence about the last failure, or null. */
+  error: string | null
+  alAlternar: () => void
+}
 
 export interface ContenidoPanelProps {
   /** The mood Mora shows in the header. */
@@ -47,6 +59,8 @@ export interface ContenidoPanelProps {
   alEntender: () => void
   /** Without it there is no close button (the review page shows the panel as a fixed picture). */
   alCerrar?: () => void
+  /** Without it there is no microphone button (the review page does not listen). */
+  voz?: VozPanel
 }
 
 /** The errors where the model could not answer: there the quick answers (computed in the browser) are offered. */
@@ -54,6 +68,15 @@ function sinRespuestaDelModelo(estado: EstadoPanel): boolean {
   return (
     estado.fase === 'error' &&
     (estado.error.tipo === 'no-disponible' || estado.error.tipo === 'apagado' || estado.error.tipo === 'sin-conexion')
+  )
+}
+
+function IconoMicrofono() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </svg>
   )
 }
 
@@ -80,7 +103,7 @@ export function ContenidoPanel(props: ContenidoPanelProps) {
         <AvisoDePrimerUso alMontarEntendido={alMontarEntendido} alEntender={alEntender} />
       ) : (
         <>
-          <ZonaDeEstado estado={estado} />
+          <ZonaDeEstado estado={estado} voz={props.voz} />
           {sinRespuestaDelModelo(estado) && rapidas.length > 0 && <RespuestasRapidas rapidas={rapidas} />}
           <FormularioPregunta {...props} />
         </>
@@ -128,12 +151,17 @@ function AvisoDePrimerUso({ alMontarEntendido, alEntender }: Pick<ContenidoPanel
 }
 
 /** Always in the page, so what appears in it is announced; it only has text when there is something to say. */
-function ZonaDeEstado({ estado }: { estado: EstadoPanel }) {
+function ZonaDeEstado({ estado, voz }: { estado: EstadoPanel; voz?: VozPanel }) {
   return (
     <div role="status" aria-live="polite" aria-atomic="true" className="space-y-2 empty:sr-only">
       {estado.fase === 'enviando' && (
         <p className="text-sm" style={{ color: 'var(--color-muted-foreground)' }}>
           {TEXTO_ENVIANDO}
+        </p>
+      )}
+      {voz?.escuchando && (
+        <p className="text-sm" style={{ color: 'var(--color-muted-foreground)' }}>
+          {TEXTO_ESCUCHANDO}
         </p>
       )}
       {estado.fase === 'respondida' && (
@@ -177,7 +205,7 @@ function RespuestasRapidas({ rapidas }: { rapidas: readonly RespuestaRapida[] })
 }
 
 function FormularioPregunta(props: ContenidoPanelProps) {
-  const { estado, texto, mensajeValidacion, esperaSegundos, alMontarCampo, alCambiarTexto, alEnviar } = props
+  const { estado, texto, mensajeValidacion, esperaSegundos, alMontarCampo, alCambiarTexto, alEnviar, voz } = props
   const campoId = useId()
   const contadorId = useId()
   const validacionId = useId()
@@ -224,6 +252,11 @@ function FormularioPregunta(props: ContenidoPanelProps) {
           {mensajeValidacion}
         </p>
       )}
+      {voz?.error && (
+        <p role="alert" className="text-sm" style={{ color: COLOR_ERROR }}>
+          {voz.error}
+        </p>
+      )}
       <div className="flex items-center justify-between gap-3">
         <span
           id={contadorId}
@@ -232,10 +265,35 @@ function FormularioPregunta(props: ContenidoPanelProps) {
         >
           {textoContador(texto)}
         </span>
-        <button type="submit" disabled={enviando || bloqueado} className={BOTON_PRIMARIO}>
-          {bloqueado ? textoEsperaBoton(esperaSegundos) : BOTON_ENVIAR}
-        </button>
+        <div className="flex items-center gap-2">
+          {voz?.soportado && <BotonMicrofono voz={voz} enviando={enviando} />}
+          <button type="submit" disabled={enviando || bloqueado} className={BOTON_PRIMARIO}>
+            {bloqueado ? textoEsperaBoton(esperaSegundos) : BOTON_ENVIAR}
+          </button>
+        </div>
       </div>
     </form>
+  )
+}
+
+/** A toggle: tap to start listening, tap again to stop. Disabled while Mora answers. */
+function BotonMicrofono({ voz, enviando }: { voz: VozPanel; enviando: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={voz.escuchando}
+      aria-label={voz.escuchando ? BOTON_DEJAR_DE_ESCUCHAR : BOTON_HABLAR}
+      disabled={enviando}
+      onClick={voz.alAlternar}
+      className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border transition-colors hover:bg-[var(--color-muted)] motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+      // Inline for the same reason as the field: the global border-color rule beats the utilities.
+      style={{
+        color: voz.escuchando ? 'var(--color-primary-foreground)' : 'var(--color-foreground)',
+        background: voz.escuchando ? 'var(--color-primary)' : undefined,
+        borderColor: 'var(--color-border-strong)',
+      }}
+    >
+      <IconoMicrofono />
+    </button>
   )
 }

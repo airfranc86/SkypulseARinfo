@@ -92,3 +92,8 @@ test('no window or no localStorage gives no storage', () => {
   assert.equal(almacenLocal(undefined), null)
   assert.equal(almacenLocal({}), null)
 })
+
+test('the notice is on version 2: the dictation sentence needs a new acceptance from whoever accepted version 1', () => {
+  assert.equal(VERSION_AVISO, 2)
+  assert.equal(avisoAceptado(almacenFalso({ [CLAVE_AVISO]: '1' })), false)
+})

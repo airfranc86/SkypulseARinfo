@@ -11,7 +11,7 @@
 export const CLAVE_AVISO = 'skypulse:asistente-aviso'
 
 /** Goes up when the text of `AVISO_PRIMER_USO` changes in a way that needs a new acceptance. */
-export const VERSION_AVISO = 1
+export const VERSION_AVISO = 2
 
 /** The part of `Storage` that is used. */
 export interface Almacen {

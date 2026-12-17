@@ -98,6 +98,7 @@ const SECCION_ASISTENTE: SeccionPrivacidad = Object.freeze({
     'Mora es el asistente de SkyPulse y es opcional: nada de lo que sigue ocurre si no tocás su burbuja ni le hacés una pregunta. Cuando preguntás, tu navegador envía al servidor de SkyPulse la pregunta que escribiste, la ubicación que tenés elegida redondeada a dos decimales (alrededor de un kilómetro) y la página del sitio en la que estás, sin parámetros de búsqueda.',
     'Para redactar la respuesta, nuestro servidor le envía a Groq, un proveedor de inteligencia artificial en Estados Unidos, tu pregunta y los datos del tiempo de ese lugar que ya tenía cargados. Al proveedor no le llega ni tu ubicación exacta ni tu dirección IP: ve la del servidor de SkyPulse. Por eso te pedimos que no incluyas datos personales en la pregunta.',
     'No guardamos el texto de tu pregunta ni el de la respuesta. Para cuidar el cupo diario de preguntas guardamos, hasta dos días, un código irreversible derivado de tu conexión y cuántas preguntas hiciste, en la base de Upstash (Estados Unidos). Como en el resto del sitio, los registros de acceso del servidor pueden tener tu dirección IP. El proveedor aplica sus propias reglas de conservación, que nosotros no controlamos.',
+    'Si usás el micrófono para dictar la pregunta, el audio lo procesa el servicio de reconocimiento de voz de tu navegador (por ejemplo, Google en Chrome o Apple en Safari), con las reglas de ese proveedor. SkyPulse no recibe el audio: solo el texto que queda escrito en el cuadro, que podés revisar antes de enviarlo.',
   ]),
 })
 
