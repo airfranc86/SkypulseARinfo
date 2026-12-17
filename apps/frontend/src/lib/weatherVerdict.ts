@@ -277,72 +277,97 @@ export function buildVerdict(
   const lines: VerdictLine[] = [...criticalLines]
 
   const storm = ahead.find((entry) => entry.convective_risk === 'high' || entry.convective_risk === 'severe')
-  if (storm) {
-    const level = storm.convective_risk === 'severe' ? 'severo' : 'alto'
-    lines.push(
-      line('storm', `Riesgo ${level} de tormentas${dayPrefix(storm.date, baseDate)} a las${NBSP}`, fact(storm.hour_label)),
-    )
-  }
+  if (storm) lines.push(stormLine(storm, baseDate))
 
   // Con un aviso crítico no hay línea de lluvia (ver arriba).
   if (critical.length === 0) {
-    const runs = rainRuns(ahead, nowMs)
-    if (runs.length > 0) {
-      const main = strongest(runs)
-      lines.push(
-        line(
-          'rain',
-          `Lluvia ${main.intensity} prevista${dayPrefix(main.date, baseDate)} `,
-          fact(whenText(main)),
-          ' · ',
-          fact(approxAmount(main.totalMm)),
-          ' en total',
-        ),
-      )
-
-      const others = runs.filter((run) => run !== main)
-      if (others.length > 0) {
-        const next = strongest(others)
-        const when = runs.indexOf(next) < runs.indexOf(main) ? 'Antes' : 'Después'
-        lines.push(
-          line(
-            'rain',
-            `${when}: lluvia ${next.intensity}${dayPrefix(next.date, baseDate)} `,
-            fact(whenText(next)),
-            ' · ',
-            fact(approxAmount(next.totalMm)),
-          ),
-        )
-      }
-    } else if (!storm) {
-      if (drizzleHint) {
-        lines.push(line('rain', 'Llovizna posible, sin lluvia medida en el pronóstico'))
-      } else {
-        // "Hoy ni mañana" solo si las franjas cubren hasta el fin de mañana; si no, no se promete más de lo que hay.
-        const lastIndex = ahead.length - 1
-        const coverageEnd = ahead[lastIndex].timestamp * 1000 + slotHours(ahead, lastIndex) * HOUR_MS
-        const horizonText = coverageEnd >= horizon ? 'hoy ni mañana' : 'en las próximas horas'
-        lines.push(line('clear', `Sin lluvia prevista ${horizonText}`))
-      }
-    }
+    lines.push(...rainOrClearLines({ ahead, nowMs, horizon, baseDate, stormDue: storm !== undefined, drizzleHint }))
   }
 
   if (!storm) {
-    const gusty = ahead.filter((entry) => (entry.wind_gusts_kmh ?? 0) > GUST_KMH)
-    if (gusty.length > 0) {
-      const top = gusty.reduce((a, b) => ((b.wind_gusts_kmh ?? 0) > (a.wind_gusts_kmh ?? 0) ? b : a))
-      const from = windAbbrEs(windDirByDate[top.date])
-      lines.push(
-        line(
-          'wind',
-          'Ráfagas de hasta ',
-          fact(`${Math.round(top.wind_gusts_kmh ?? 0)}${NBSP}km/h`),
-          `${from ? ` del${NBSP}${from}` : ''}${dayPrefix(top.date, baseDate)} a las${NBSP}`,
-          fact(top.hour_label),
-        ),
-      )
-    }
+    const gust = gustLine(ahead, windDirByDate, baseDate)
+    if (gust) lines.push(gust)
   }
 
   return [...lines, ...yellowLines]
+}
+
+/** "Riesgo alto|severo de tormentas [mañana] a las 17:00", del modelo. */
+function stormLine(storm: HourlyEntry, baseDate: string): VerdictLine {
+  const level = storm.convective_risk === 'severe' ? 'severo' : 'alto'
+  return line('storm', `Riesgo ${level} de tormentas${dayPrefix(storm.date, baseDate)} a las${NBSP}`, fact(storm.hour_label))
+}
+
+interface LluviaOContexto {
+  ahead: HourlyEntry[]
+  nowMs: number
+  horizon: number
+  baseDate: string
+  /** Ya hay una línea de riesgo de tormentas: no se le pone debajo un "sin lluvia" ni un "llovizna posible". */
+  stormDue: boolean
+  drizzleHint: boolean
+}
+
+/** El tramo de lluvia más fuerte y el siguiente; sin lluvia (y sin tormenta), "sin lluvia" o "llovizna posible". */
+function rainOrClearLines(ctx: LluviaOContexto): VerdictLine[] {
+  const runs = rainRuns(ctx.ahead, ctx.nowMs)
+  if (runs.length > 0) return rainLines(runs, ctx.baseDate)
+  return ctx.stormDue ? [] : [noRainLine(ctx)]
+}
+
+function rainLines(runs: RainRun[], baseDate: string): VerdictLine[] {
+  const main = strongest(runs)
+  const lines = [
+    line(
+      'rain',
+      `Lluvia ${main.intensity} prevista${dayPrefix(main.date, baseDate)} `,
+      fact(whenText(main)),
+      ' · ',
+      fact(approxAmount(main.totalMm)),
+      ' en total',
+    ),
+  ]
+  const others = runs.filter((run) => run !== main)
+  if (others.length > 0) {
+    const next = strongest(others)
+    const when = runs.indexOf(next) < runs.indexOf(main) ? 'Antes' : 'Después'
+    lines.push(
+      line(
+        'rain',
+        `${when}: lluvia ${next.intensity}${dayPrefix(next.date, baseDate)} `,
+        fact(whenText(next)),
+        ' · ',
+        fact(approxAmount(next.totalMm)),
+      ),
+    )
+  }
+  return lines
+}
+
+function noRainLine({ ahead, horizon, drizzleHint }: LluviaOContexto): VerdictLine {
+  if (drizzleHint) return line('rain', 'Llovizna posible, sin lluvia medida en el pronóstico')
+  // "Hoy ni mañana" solo si las franjas cubren hasta el fin de mañana; si no, no se promete más de lo que hay.
+  const lastIndex = ahead.length - 1
+  const coverageEnd = ahead[lastIndex].timestamp * 1000 + slotHours(ahead, lastIndex) * HOUR_MS
+  const horizonText = coverageEnd >= horizon ? 'hoy ni mañana' : 'en las próximas horas'
+  return line('clear', `Sin lluvia prevista ${horizonText}`)
+}
+
+/** "Ráfagas de hasta 55 km/h del NE [mañana] a las 17:00" con la mayor ráfaga; null si ninguna pasa el umbral. */
+function gustLine(
+  ahead: HourlyEntry[],
+  windDirByDate: Record<string, number | null | undefined>,
+  baseDate: string,
+): VerdictLine | null {
+  const gusty = ahead.filter((entry) => (entry.wind_gusts_kmh ?? 0) > GUST_KMH)
+  if (gusty.length === 0) return null
+  const top = gusty.reduce((a, b) => ((b.wind_gusts_kmh ?? 0) > (a.wind_gusts_kmh ?? 0) ? b : a))
+  const from = windAbbrEs(windDirByDate[top.date])
+  return line(
+    'wind',
+    'Ráfagas de hasta ',
+    fact(`${Math.round(top.wind_gusts_kmh ?? 0)}${NBSP}km/h`),
+    `${from ? ` del${NBSP}${from}` : ''}${dayPrefix(top.date, baseDate)} a las${NBSP}`,
+    fact(top.hour_label),
+  )
 }
