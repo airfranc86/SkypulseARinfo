@@ -4,7 +4,7 @@ import pytest
 from app.services.asistente.enrutador import Ruta
 from app.services.asistente.modelo import ModeloFalso
 from app.services.asistente.nucleo import (
-    FRASE_TORMENTA, REDIRECCION_SISMOS_Y_VOLCANES, RESPUESTA_SIN_DATO, responder,
+    _TORMENTAS_O_AVISOS, FRASE_TORMENTA, _con_coma_decimal, REDIRECCION_SISMOS_Y_VOLCANES, RESPUESTA_SIN_DATO, normalizar, responder,
 )
 from app.services.asistente.verificador import FRASE_AERONAUTICA, FRASE_AVISO_OFICIAL, MAX_CARACTERES
 from tests.asistente import escenarios as esc
@@ -165,3 +165,14 @@ async def test_el_punto_que_cierra_una_oracion_no_se_toca():
     espia = ModeloEspia("Hace 22.4 °C. Está templado.")
     r = await _responder("¿Qué temperatura hace ahora?", esc.templado(), espia)
     assert r.texto == "Hace 22,4 °C. Está templado."
+
+
+def test_solo_se_cambia_el_punto_de_uno_o_dos_decimales_no_el_de_miles_ni_el_de_una_fecha():
+    assert _con_coma_decimal("Hace 22.45 °C y 6.5 mm.") == "Hace 22,45 °C y 6,5 mm."
+    assert _con_coma_decimal("A 1.000 m de altura, el 17.12.2026.") == "A 1.000 m de altura, el 17.12.2026."
+
+
+def test_la_frase_de_tormenta_dispara_la_frase_oficial_porque_contiene_la_palabra():
+    # `_con_frases_obligatorias` agrega "No es un aviso oficial" mirando el texto ya con FRASE_TORMENTA: si alguien la reescribe
+    # sin una palabra que reconozca `_TORMENTAS_O_AVISOS`, la frase oficial dejaría de salir sin que nada falle. Esto lo cuida.
+    assert _TORMENTAS_O_AVISOS.search(normalizar(FRASE_TORMENTA))
