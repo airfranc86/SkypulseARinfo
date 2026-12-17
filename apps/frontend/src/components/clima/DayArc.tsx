@@ -169,6 +169,8 @@ function SnowLevel({ snowLevelM }: { snowLevelM: number }) {
       <span
         title="Cota de nieve: altura aproximada sobre el nivel del mar a partir de la cual puede nevar. Por debajo de este nivel la precipitación cae como lluvia."
         aria-label="¿Qué es la cota de nieve?"
+        // The "Volver al inicio" bubble hides while this passes under it (it covered the "?" on a phone).
+        data-scroll-bubble-guard=""
         className="inline-flex items-center justify-center rounded-full text-[11px] font-bold cursor-help select-none"
         style={{
           width: '20px', height: '20px',
