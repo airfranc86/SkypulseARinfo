@@ -211,6 +211,7 @@ async def lifespan(app: FastAPI):
         usage_counter.configure_memory()
         configure_alertas_redis(None)  # sin Upstash las alertas responden 503
         logger.warning("checkwx_counter=memory — quota not persisted across restarts")
+    asistente.revisar_configuracion()
     logger.info("SkyPulse backend starting...")
     yield
     logger.info("SkyPulse backend shutting down")

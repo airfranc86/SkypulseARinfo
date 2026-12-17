@@ -2,6 +2,7 @@
 import pytest
 
 from app.core.config import settings
+from app.routers import asistente as router_asistente
 from app.services.asistente import cupos, interruptor
 
 
@@ -16,6 +17,8 @@ def interruptor_sin_memoria():
     """El interruptor recuerda su última lectura 60 s y los cupos recuerdan a los agotados: cada prueba arranca sin eso."""
     interruptor.olvidar()
     cupos.olvidar()
+    router_asistente._salidas.clear()
     yield
     interruptor.olvidar()
     cupos.olvidar()
+    router_asistente._salidas.clear()

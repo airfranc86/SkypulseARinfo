@@ -12,7 +12,7 @@ from app.main import app
 from app.routers import asistente as router_asistente
 from app.services.asistente import cupos, interruptor
 from app.services.asistente.hoja_datos import Fuentes
-from app.services.asistente.modelo import ModeloFalso
+from app.services.asistente.modelo import ModeloFalso, ModeloNoDisponible
 from tests.asistente import escenarios as esc
 
 pytestmark = pytest.mark.unit
@@ -248,6 +248,107 @@ async def test_si_el_modelo_falla_da_503_sin_detalles_y_la_pregunta_igual_gasto_
     assert respuesta.status_code == 503 and respuesta.json() == {"detail": "asistente_no_disponible"}
     assert "secreta" not in respuesta.text
     assert fake_upstash.hashes[cupos.clave_del_dia(esc.AHORA)]["g"] == "1"
+
+
+def _cupo_gastado(fake_upstash):
+    campos = fake_upstash.hashes.get(cupos.clave_del_dia(esc.AHORA), {})
+    return campos.get("g", "0"), [v for k, v in campos.items() if k.startswith("c:")]
+
+
+@pytest.mark.parametrize("motivo", ["pausa", "limite", "sin_clave", "credenciales", "red", "http_500", "http_400"])
+async def test_si_el_proveedor_se_niega_sin_gastar_nada_se_devuelve_el_cupo(async_client, activo, fake_upstash, motivo):
+    usar_modelo(ModeloEspia(falla=ModeloNoDisponible(motivo, 30)))
+    respuesta = await async_client.post(RUTA, json=cuerpo(), headers=ALICE)
+    assert respuesta.status_code == 503 and respuesta.json() == {"detail": "asistente_no_disponible"}
+    assert _cupo_gastado(fake_upstash) == ("0", ["0"])
+
+
+@pytest.mark.parametrize("motivo", ["timeout", "respuesta_cortada", "respuesta_vacia", "respuesta_ilegible"])
+async def test_si_el_proveedor_pudo_haber_gastado_tokens_el_cupo_no_se_devuelve(async_client, activo, fake_upstash, motivo):
+    usar_modelo(ModeloEspia(falla=ModeloNoDisponible(motivo)))
+    assert (await async_client.post(RUTA, json=cuerpo(), headers=ALICE)).status_code == 503
+    assert _cupo_gastado(fake_upstash) == ("1", ["1"])
+
+
+async def test_con_groq_en_pausa_el_cliente_puede_insistir_sin_agotar_su_cupo(async_client, activo, fake_upstash, monkeypatch):
+    monkeypatch.setattr(settings, "asistente_cupo_cliente_dia", 2)
+    usar_modelo(ModeloEspia(falla=ModeloNoDisponible("pausa", 30)))
+    for _ in range(4):
+        assert (await async_client.post(RUTA, json=cuerpo(), headers=ALICE)).status_code == 503
+    usar_modelo(ModeloEspia())
+    assert (await async_client.post(RUTA, json=cuerpo(), headers=ALICE)).status_code == 200
+
+
+# --- El tope por minuto hacia Groq: 4 preguntas por minuto en todo el sitio (8.000 tokens por minuto del plan gratuito) -----
+
+
+@pytest.fixture
+def con_groq(monkeypatch):
+    monkeypatch.setattr(settings, "groq_api_key", "gsk_de_prueba")
+    monkeypatch.setattr(settings, "asistente_tope_por_minuto", 2)
+    router_asistente._salidas.clear()
+    yield
+    router_asistente._salidas.clear()
+
+
+async def test_pasado_el_tope_por_minuto_responde_503_sin_llamar_al_modelo_ni_gastar_cupo(
+    async_client, activo, fake_upstash, con_groq,
+):
+    for cabecera in (ALICE, BOB):
+        assert (await async_client.post(RUTA, json=cuerpo(), headers=cabecera)).status_code == 200
+    respuesta = await async_client.post(RUTA, json=cuerpo(), headers={"CF-Connecting-IP": "198.51.100.30"})
+    assert respuesta.status_code == 503 and respuesta.json() == {"detail": "asistente_no_disponible"}
+    assert 1 <= int(respuesta.headers["Retry-After"]) <= 60
+    assert activo.modelo.llamados == 2
+    assert _cupo_gastado(fake_upstash)[0] == "2"
+
+
+async def test_la_pregunta_que_el_cupo_rechaza_no_ocupa_un_lugar_del_minuto(async_client, activo, con_groq, monkeypatch):
+    monkeypatch.setattr(settings, "asistente_cupo_cliente_dia", 1)
+    assert (await async_client.post(RUTA, json=cuerpo(), headers=ALICE)).status_code == 200
+    assert (await async_client.post(RUTA, json=cuerpo(), headers=ALICE)).status_code == 429
+    assert len(router_asistente._salidas) == 1
+
+
+async def test_el_tope_se_libera_pasado_el_minuto(async_client, activo, con_groq, monkeypatch):
+    reloj = [1000.0]
+    monkeypatch.setattr(router_asistente.time, "monotonic", lambda: reloj[0])
+    for cabecera in (ALICE, BOB):
+        assert (await async_client.post(RUTA, json=cuerpo(), headers=cabecera)).status_code == 200
+    assert (await async_client.post(RUTA, json=cuerpo(), headers={"CF-Connecting-IP": "198.51.100.30"})).status_code == 503
+    reloj[0] += 61
+    assert (await async_client.post(RUTA, json=cuerpo(), headers={"CF-Connecting-IP": "198.51.100.30"})).status_code == 200
+
+
+async def test_sin_clave_de_groq_o_con_tope_cero_no_hay_tope(async_client, activo, monkeypatch):
+    monkeypatch.setattr(settings, "asistente_tope_por_minuto", 1)  # sin clave: modelo falso, nada que cuidar
+    for numero in range(3):
+        assert (await async_client.post(RUTA, json=cuerpo(), headers={"CF-Connecting-IP": f"198.51.100.{40 + numero}"})).status_code == 200
+    monkeypatch.setattr(settings, "groq_api_key", "gsk_de_prueba")
+    monkeypatch.setattr(settings, "asistente_tope_por_minuto", 0)
+    router_asistente._salidas.clear()
+    for numero in range(3):
+        assert (await async_client.post(RUTA, json=cuerpo(), headers={"CF-Connecting-IP": f"198.51.100.{50 + numero}"})).status_code == 200
+
+
+# --- Al arrancar -------------------------------------------------------------------------------------------------------
+
+
+def test_habilitado_sin_clave_de_groq_el_arranque_lo_dice_como_error(monkeypatch, caplog):
+    monkeypatch.setattr(settings, "asistente_enabled", True)
+    monkeypatch.setattr(settings, "groq_api_key", "  ")
+    with caplog.at_level(logging.ERROR):
+        router_asistente.revisar_configuracion()
+    assert any(r.levelno == logging.ERROR and "GROQ_API_KEY" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.parametrize("habilitado,clave", [(False, ""), (True, "gsk_de_prueba"), (False, "gsk_de_prueba")])
+def test_el_arranque_no_se_queja_si_esta_apagado_o_hay_clave(monkeypatch, caplog, habilitado, clave):
+    monkeypatch.setattr(settings, "asistente_enabled", habilitado)
+    monkeypatch.setattr(settings, "groq_api_key", clave)
+    with caplog.at_level(logging.WARNING):
+        router_asistente.revisar_configuracion()
+    assert caplog.records == []
 
 
 async def test_si_el_proveedor_de_datos_falla_tambien_da_503(async_client, activo):

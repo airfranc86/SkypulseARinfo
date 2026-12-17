@@ -200,6 +200,9 @@ class Settings(BaseSettings):
     # preguntas al día entre todos y 10 por persona. Al 80, 95 y 100 % del global se avisa a Sentry (avisos_de_cupo.py).
     asistente_cupo_cliente_dia: int = Field(default=10, ge=1)
     asistente_cupo_global_dia: int = Field(default=100, ge=1)
+    # Preguntas por minuto que salen hacia Groq entre todos (8K tokens por minuto de su plan gratuito / unos 1.900 por
+    # pregunta = 4). Pasado el tope, 503 sin llamar a Groq y sin gastar cupo. 0 = sin tope. Solo corre con `GROQ_API_KEY`.
+    asistente_tope_por_minuto: int = Field(default=4, ge=0)
     # Largo máximo de la pregunta, en caracteres (se cuenta después de recortar los espacios).
     asistente_pregunta_max: int = Field(default=300, ge=20, le=1000)
     # Plazo para que el modelo conteste; pasado ese tiempo la respuesta es 503 `asistente_no_disponible`.
