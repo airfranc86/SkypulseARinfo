@@ -10,7 +10,9 @@ Este router es el "sobre de seguridad" del asistente. Cada pedido pasa, en este 
 4. El interruptor de emergencia `skypulse:asistente:apagado` en Upstash (con 60 s de memoria): 503.
 5. Una sola pregunta en vuelo por cliente (en memoria; Render corre una instancia): 429.
 6. Los cupos diarios, por cliente y globales (`services/asistente/cupos.py`): 429 o 503, con `Retry-After`.
-7. Los datos (`ProveedorDeFuentes`) y el modelo (`Modelo`), con un plazo total: 503 si tardan o fallan.
+   Si el proveedor se niega sin gastar nada (pausa, 429, credenciales, red, error HTTP), la pregunta devuelve el cupo.
+7. El tope de preguntas por minuto hacia Groq entre todos (`asistente_tope_por_minuto`): 503 y se devuelve el cupo.
+8. Los datos (`ProveedorDeFuentes`) y el modelo (`Modelo`), con un plazo total: 503 si tardan o fallan.
 
 Todo lo que no se puede atender responde 503 `asistente_no_disponible` sin detalles (nunca 500, nunca un mensaje de un
 proveedor): el navegador pasa al modo degradado. Esos 503 se DEVUELVEN, no se lanzan como `HTTPException`: Sentry captura
@@ -29,7 +31,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import time
+from collections import deque
 from datetime import datetime, timezone
 from typing import Annotated
 
@@ -58,9 +62,15 @@ _CUPO_DIARIO = "cupo_diario"
 _EN_CURSO = "pregunta_en_curso"
 _ESPERA_APAGADO_SEGUNDOS = 60  # lo que tarda en notarse el interruptor (su memoria)
 _ESPERA_EN_CURSO_SEGUNDOS = 5
+_MINUTO = 60.0
+# Los motivos con los que Groq se niega SIN haber gastado tokens (no hubo llamada, o contestó que no con un error): esas
+# preguntas devuelven el cupo. Un plazo vencido o una respuesta ilegible, vacía o cortada sí pudieron gastarlos.
+_SIN_GASTO = frozenset({"sin_clave", "pausa", "limite", "credenciales", "red"})
 
 # Los clientes con una pregunta andando. Es de proceso: con más de una instancia no se garantizaría (hoy hay una).
 _en_vuelo: set[str] = set()
+# Cuándo salieron las preguntas hacia Groq en el último minuto (monotónico). También de proceso.
+_salidas: deque[float] = deque()
 
 
 def _ahora_utc() -> datetime:
@@ -71,6 +81,34 @@ def asistente_habilitado() -> None:
     """404 mientras la bandera esté apagada: la ruta se comporta como si no existiera."""
     if not settings.asistente_enabled:
         raise HTTPException(status_code=404)
+
+
+def revisar_configuracion() -> None:
+    """Se llama al arrancar. Habilitado sin `GROQ_API_KEY`, el asistente contesta con el modelo falso de plantillas sin
+    avisar: un error en el log (que llega a Sentry) para que no pase desapercibido."""
+    if settings.asistente_enabled and not settings.groq_api_key.strip():
+        logger.error("asistente: ASISTENTE_ENABLED está activo pero falta GROQ_API_KEY: contesta el modelo falso de plantillas")
+
+
+def _espera_por_tope() -> int:
+    """0 si hay lugar este minuto (y anota la salida); si no, los segundos hasta que salga la más vieja.
+
+    Solo cuida a Groq: sin su clave contesta el modelo falso y no hay nada que cuidar. No hay `await` entre mirar y anotar.
+    """
+    tope = settings.asistente_tope_por_minuto
+    if tope == 0 or not settings.groq_api_key.strip():
+        return 0
+    ahora = time.monotonic()
+    while _salidas and ahora - _salidas[0] >= _MINUTO:
+        _salidas.popleft()
+    if len(_salidas) >= tope:
+        return max(1, math.ceil(_MINUTO - (ahora - _salidas[0])))
+    _salidas.append(ahora)
+    return 0
+
+
+def _sin_gasto(motivo: str) -> bool:
+    return motivo in _SIN_GASTO or motivo.startswith("http_")
 
 
 def redis_del_asistente() -> UpstashRedis | None:
@@ -152,6 +190,12 @@ async def post_asistente(
                 )
             return _no_disponible(cupo.reintentar_en_segundos)
 
+        espera = _espera_por_tope()
+        if espera:
+            logger.info("asistente: tope de preguntas por minuto hacia el modelo")
+            await cupos.devolver_cupo(redis, cliente, ahora, secreto=secreto)
+            return _no_disponible(espera)
+
         inicio = time.monotonic()
         try:
             respuesta = await asyncio.wait_for(
@@ -162,6 +206,8 @@ async def post_asistente(
             return _no_disponible(_ESPERA_APAGADO_SEGUNDOS)
         except ModeloNoDisponible as exc:
             logger.warning("asistente: el modelo no está disponible (%s)", exc.motivo)
+            if _sin_gasto(exc.motivo):
+                await cupos.devolver_cupo(redis, cliente, ahora, secreto=secreto)
             return _no_disponible(exc.reintentar_en or _ESPERA_APAGADO_SEGUNDOS)
         except Exception as exc:  # noqa: BLE001 - lo que falle (datos o modelo) es "no disponible"; sin mensaje ni traza
             logger.warning("asistente: falló la respuesta (%s)", type(exc).__name__)

@@ -184,3 +184,23 @@ async def test_la_memoria_tiene_tope_y_pasado_el_tope_se_sigue_contando_en_upsta
         await _consumir(alertas_redis, cliente, cupo_cliente=1)
     assert len(cupos._agotados.clientes) == 2
     assert (await _consumir(alertas_redis, "c", cupo_cliente=1)).motivo == "cliente"  # sin memoria, igual se rechaza
+
+
+async def test_devolver_el_cupo_resta_la_pregunta_del_cliente_y_del_total(alertas_redis, fake_upstash):
+    await _consumir(alertas_redis)
+    await _consumir(alertas_redis)
+    await cupos.devolver_cupo(alertas_redis, "cliente-a", AHORA, secreto=SECRETO)
+    campos = fake_upstash.hashes[CLAVE_DEL_DIA]
+    assert campos["g"] == "1" and [v for k, v in campos.items() if k.startswith("c:")] == ["1"]
+
+
+async def test_con_el_cupo_devuelto_el_cliente_vuelve_a_poder_preguntar(alertas_redis):
+    assert (await _consumir(alertas_redis, cupo_cliente=1)).permitido is True
+    await cupos.devolver_cupo(alertas_redis, "cliente-a", AHORA, secreto=SECRETO)
+    assert (await _consumir(alertas_redis, cupo_cliente=1)).permitido is True
+
+
+async def test_si_upstash_no_responde_devolver_el_cupo_no_levanta(alertas_redis, fake_upstash):
+    await _consumir(alertas_redis)
+    fake_upstash.down = True
+    await cupos.devolver_cupo(alertas_redis, "cliente-a", AHORA, secreto=SECRETO)  # el cupo queda gastado: es lo seguro

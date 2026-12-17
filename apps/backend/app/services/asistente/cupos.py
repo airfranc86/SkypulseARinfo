@@ -1,7 +1,7 @@
 """Cupos diarios del asistente: cuántas preguntas puede hacer cada cliente por día y cuántas el sitio entero.
 
 Cada pregunta que llega al modelo gasta cupo, aunque después falle: lo que se cuida es el costo y el abuso, no el
-éxito. El día es el de Argentina (UTC-3 fijo, igual que `alertas/metricas.py`): a la medianoche de allá los
+éxito. La excepción es `devolver_cupo`: si el proveedor se negó sin gastar nada, la pregunta se devuelve. El día es el de Argentina (UTC-3 fijo, igual que `alertas/metricas.py`): a la medianoche de allá los
 contadores vuelven a cero. Todo vive en UN hash de Upstash por día, `skypulse:asistente:cupo:{YYYY-MM-DD}`:
 
     g           las preguntas del día, de todos los clientes
@@ -31,11 +31,14 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
-from app.core.upstash import UpstashRedis
+from app.core.upstash import UpstashRedis, UpstashUnavailableError
+
+logger = logging.getLogger(__name__)
 
 PREFIJO = "skypulse:asistente:cupo"
 CAMPO_GLOBAL = "g"
@@ -141,3 +144,17 @@ async def consumir_cupo(
         agotados.sitio = True
         return ResultadoCupo(False, "global", segundos_hasta_medianoche(ahora), del_sitio)
     return ResultadoCupo(True, del_sitio=del_sitio)
+
+
+async def devolver_cupo(redis: UpstashRedis, clave_cliente: str, ahora: datetime, *, secreto: str) -> None:
+    """Devuelve la pregunta que `consumir_cupo` contó para esta llamada: el proveedor se negó sin gastar nada.
+
+    Con la misma `ahora`, así que cae en el mismo día. Nunca levanta por Upstash: si no responde, la pregunta queda gastada
+    (lo seguro para el costo) y la respuesta al cliente no cambia.
+    """
+    clave = clave_del_dia(ahora)
+    try:
+        await redis.hincrby(clave, campo_del_cliente(clave_cliente, secreto), -1)
+        await redis.hincrby(clave, CAMPO_GLOBAL, -1)
+    except UpstashUnavailableError:
+        logger.warning("asistente: no se pudo devolver el cupo")
