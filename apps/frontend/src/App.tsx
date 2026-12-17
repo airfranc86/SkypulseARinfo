@@ -61,7 +61,7 @@ const Cizalladura = lazy(() => import('@/pages/Cizalladura').then(m => ({ defaul
 const Alertas       = lazy(() => import('@/pages/Alertas').then(m => ({ default: m.Alertas })))
 const Privacidad    = lazy(() => import('@/pages/Privacidad').then(m => ({ default: m.Privacidad })))
 const DatosFuentes  = lazy(() => import('@/pages/DatosFuentes').then(m => ({ default: m.DatosFuentes })))
-const Preguntale = lazy(() => import('@/pages/Preguntale').then(m => ({ default: m.Preguntale })))
+const Preguntale = import.meta.env.DEV ? lazy(() => import('@/pages/Preguntale').then(m => ({ default: m.Preguntale }))) : null
 const BotonAsistente = lazy(() => import('@/components/asistente/BotonAsistente').then(m => ({ default: m.BotonAsistente })))
 const NotFound      = lazy(() => import('@/pages/NotFound').then(m => ({ default: m.NotFound })))
 
@@ -171,10 +171,13 @@ const THREADS_COLOR: [number, number, number] = [0.753, 0.612, 0.169]
 const CONFIG_ALERTAS = leerConfigAlertas(import.meta.env)
 
 /**
- * Mora, the assistant (owner decision D8): `/preguntale` exists only with `VITE_ASISTENTE_VISIBLE === 'true'`.
- * Without the flag the route is not registered, so it falls through to the 404. No menu link either way.
+ * Mora, the assistant. `VITE_ASISTENTE_VISIBLE === 'true'` shows her bubble. `/preguntale` is the mascot review
+ * gallery, not a page for users: it exists only on the dev server (`vite`) and only with that flag, so a production
+ * build never registers it (it falls through to the 404) and never ships its chunk: the lazy import only exists when `DEV` is true.
+ * No menu link either way.
  */
 const CONFIG_ASISTENTE = leerConfigAsistente(import.meta.env)
+const GALERIA_DE_MORA = CONFIG_ASISTENTE.visible && import.meta.env.DEV
 
 // ── Nav items ─────────────────────────────────────────────────────────────────
 
@@ -359,7 +362,7 @@ function AppRoutes({ location, isFallback }: Pick<LocationState, 'location' | 'i
             <Route path="/alertas" element={<Alertas location={location} config={CONFIG_ALERTAS} />} />
             <Route path="/privacidad" element={<Privacidad />} />
             <Route path={DATA_PAGE_PATH} element={<DatosFuentes />} />
-            {CONFIG_ASISTENTE.visible && <Route path="/preguntale" element={<Preguntale />} />}
+            {GALERIA_DE_MORA && Preguntale && <Route path="/preguntale" element={<Preguntale />} />}
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>
