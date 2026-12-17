@@ -8,6 +8,8 @@ import type { CurrentDetailed, CurrentNotice, PossibleChangeReason } from '@/lib
 
 const MS_PER_MIN = 60_000
 const METAR_ATTRIBUTION = 'METAR: aviationweather.gov (NOAA)'
+/** An observation older than this is still shown, but marked as out of date (FRA-472). */
+const OBSERVATION_STALE_AFTER_MIN = 90
 
 function isFiniteNumber(value: number | null | undefined): value is number {
   return typeof value === 'number' && Number.isFinite(value)
@@ -47,20 +49,60 @@ function stationLabel(station: SourceInput['station']): string | null {
   return `Aeropuerto ${station.name} (${station.icao})${distance}`
 }
 
+/** True when `observedAt` is more than `OBSERVATION_STALE_AFTER_MIN` minutes before `nowMs`. */
+function isStaleObservation(observedAt: string | null | undefined, nowMs: number): boolean {
+  if (!observedAt || !Number.isFinite(nowMs)) return false
+  const observedMs = Date.parse(observedAt)
+  return !Number.isNaN(observedMs) && (nowMs - observedMs) / MS_PER_MIN > OBSERVATION_STALE_AFTER_MIN
+}
+
 /**
  * Footer line that says what the "now" is: an observation (METAR airport or SMN station) or the
- * model estimate, and how old it is.
+ * model estimate, and how old it is. An observation older than 90 minutes says "desactualizada";
+ * a model estimate is never marked (it is recomputed, not observed).
  */
 export function describeSourceFooter(current: SourceInput, nowMs: number): string {
   const age = describeAge(current.observed_at, nowMs)
-  if (current.source === 'metar') return joinParts(['Observación', stationLabel(current.station), age])
-  if (current.source === 'smn') return joinParts(['Observación', 'estación del SMN', age])
+  const stale = isStaleObservation(current.observed_at, nowMs) ? 'desactualizada' : null
+  if (current.source === 'metar') return joinParts(['Observación', stationLabel(current.station), age, stale])
+  if (current.source === 'smn') return joinParts(['Observación', 'estación del SMN', age, stale])
   return joinParts(['Estimación del modelo', age])
+}
+
+/** The line under the day-by-day block: the kind of source (no model names, FRA-334) and when it was updated. */
+export function forecastSourceLine(updatedClock: string | null): string {
+  return updatedClock ? `Pronóstico del modelo · Actualizado ${updatedClock}` : 'Pronóstico del modelo'
 }
 
 /** Data attribution required when the "now" comes from the AWC METAR feed. */
 export function sourceAttribution(current: Pick<CurrentDetailed, 'source'>): string | null {
   return current.source === 'metar' ? METAR_ATTRIBUTION : null
+}
+
+// ── The "now" headline ───────────────────────────────────────────────────────
+
+// Words that already say there is rain, or a storm, in a condition text ("Lluvia ligera", "Llovizna", "Chubascos").
+const RAIN_WORDS = /lluvia|llovizna|chubasc|tormenta/i
+const STORM_WORDS = /tormenta/i
+
+/**
+ * The condition next to "Ahora". When the airport reports rain or a storm and the condition text does not say
+ * it ("Cubierto"), the headline adds it ("Cubierto, con lluvia"): the small notice below must not be the only place
+ * that says what is falling (FRA-472, A2). A storm wins over rain.
+ */
+export function describeNow(current: Pick<CurrentDetailed, 'description' | 'notices'>): string | null {
+  const description = current.description
+  if (!description) return null
+  const reported = (current.notices ?? []).filter(
+    (notice): notice is Extract<CurrentNotice, { code: 'reported_phenomenon' }> => notice.code === 'reported_phenomenon',
+  )
+  if (reported.some((notice) => notice.kind === 'storm')) {
+    return STORM_WORDS.test(description) ? description : `${description}, con tormenta`
+  }
+  if (reported.some((notice) => notice.kind === 'rain')) {
+    return RAIN_WORDS.test(description) ? description : `${description}, con lluvia`
+  }
+  return description
 }
 
 // ── Wind ─────────────────────────────────────────────────────────────────────

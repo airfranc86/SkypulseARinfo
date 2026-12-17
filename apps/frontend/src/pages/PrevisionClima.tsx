@@ -4,6 +4,7 @@ import { useWeatherDashboard, useSmnAlertas, isColdStart, isProviderSaturated, i
 import type { LocationState } from '@/hooks/useLocation'
 import { forecastNotes, formatClock } from '@/lib/weatherLabels'
 import { forecastUpdatedIso } from '@/lib/forecastAge'
+import { forecastSourceLine } from '@/lib/currentObservation'
 import { buildVerdict, entriesFromNow, gustsByDate, rainWindowsByDate, type VerdictLine } from '@/lib/weatherVerdict'
 import { criticalLevel, dedupeAlertas, isSmnUnavailable, showSmnSourceLink, type CriticalLevel } from '@/lib/smnAlertas'
 import { FadeContent } from '@/components/animated/FadeContent'
@@ -222,6 +223,7 @@ function ForecastBody({ data, view, severity, refreshing, openDate, onToggleDay,
           nowMs={view.nowMs}
           openDate={openDate}
           onToggleDay={onToggleDay}
+          sourceLine={forecastSourceLine(formatClock(forecastUpdatedIso(data)))}
         />
 
         <MoreDetail data={data} forecastModel={forecastModel} onModelChange={onModelChange} />

@@ -4,6 +4,8 @@ import type { CurrentDetailed, CurrentNotice } from '../src/lib/api.ts'
 import {
   describeAge,
   describeNotices,
+  describeNow,
+  forecastSourceLine,
   describeSourceFooter,
   cardinalEs,
   describeWind,
@@ -351,4 +353,56 @@ test('no text ever contains NaN, null or undefined', () => {
     },
   ])
   for (const line of lines) assertClean(line.text)
+})
+
+// ── The "now" says what the airport reports (FRA-472, A2) ───────────────────
+
+const RAIN_REPORTED: CurrentNotice = { code: 'reported_phenomenon', kind: 'rain', wx: '-RA' }
+const STORM_REPORTED: CurrentNotice = { code: 'reported_phenomenon', kind: 'storm', wx: 'TS' }
+
+function withNotice(description: string | null, notice?: CurrentNotice): CurrentDetailed {
+  return { ...METAR, description, notices: notice ? [notice] : [] }
+}
+
+test('now: an overcast sky with rain reported at the airport says so in the headline', () => {
+  assert.equal(describeNow(withNotice('Cubierto', RAIN_REPORTED)), 'Cubierto, con lluvia')
+})
+
+test('now: a reported storm wins over rain and is named', () => {
+  assert.equal(describeNow(withNotice('Cubierto', STORM_REPORTED)), 'Cubierto, con tormenta')
+})
+
+test('now: a description that already names the phenomenon is left alone', () => {
+  assert.equal(describeNow(withNotice('Lluvia ligera', RAIN_REPORTED)), 'Lluvia ligera')
+  assert.equal(describeNow(withNotice('Llovizna', RAIN_REPORTED)), 'Llovizna')
+  assert.equal(describeNow(withNotice('Chubascos', RAIN_REPORTED)), 'Chubascos')
+  assert.equal(describeNow(withNotice('Tormenta eléctrica', STORM_REPORTED)), 'Tormenta eléctrica')
+})
+
+test('now: without a reported phenomenon, or without a description, nothing changes', () => {
+  assert.equal(describeNow(withNotice('Cubierto')), 'Cubierto')
+  assert.equal(describeNow(withNotice(null, RAIN_REPORTED)), null)
+  assert.equal(describeNow({ ...METAR, description: 'Cubierto', notices: undefined }), 'Cubierto')
+})
+
+// ── An old observation is marked as such (FRA-472, M5) ──────────────────────
+
+test('footer: an observation older than 90 minutes is marked as out of date', () => {
+  const old = { ...METAR, observed_at: minutesBefore(125) }
+  assert.match(describeSourceFooter(old, NOW), /hace 2 h 5 min · desactualizada$/)
+  const smn = { ...BASE, source: 'smn' as const, observed_at: minutesBefore(100) }
+  assert.match(describeSourceFooter(smn, NOW), /desactualizada$/)
+})
+
+test('footer: an observation of 90 minutes or less is not marked, and a model estimate never is', () => {
+  assert.doesNotMatch(describeSourceFooter({ ...METAR, observed_at: minutesBefore(90) }, NOW), /desactualizada/)
+  assert.doesNotMatch(describeSourceFooter({ ...BASE, observed_at: minutesBefore(300) }, NOW), /desactualizada/)
+})
+
+// ── One source line for the day-by-day block (FRA-472, M5) ──────────────────
+
+test('forecast source line: names the kind of source without naming models, with the update time', () => {
+  assert.equal(forecastSourceLine('15:32'), 'Pronóstico del modelo · Actualizado 15:32')
+  assert.equal(forecastSourceLine(null), 'Pronóstico del modelo')
+  assert.doesNotMatch(forecastSourceLine('15:32'), /GFS|ECMWF|Open-Meteo/)
 })
