@@ -229,7 +229,7 @@ test('the panel has one name for assistive technology: the dialog, not also a re
 test('on a phone the sheet is modal: aria-modal and Tab wraps inside it; on a wide screen it is not', () => {
   assert.match(PANEL, /const esAncho = useMediaQuery\('\(min-width: 640px\)'\)/)
   assert.match(PANEL, /aria-modal=\{esAncho \? undefined : true\}/)
-  assert.match(PANEL, /onKeyDown=\{alTeclear\}/)
+  assert.match(PANEL, /onKeyDown=\{\(e\) => trampaDeTab\(e, esAncho\)\}/)
   assert.match(PANEL, /if \(e\.key !== 'Tab' \|\| esAncho\) return/)
   assert.match(PANEL, /destinoDelTab\(lista\.indexOf\(document\.activeElement as HTMLElement\), lista\.length, e\.shiftKey\)/)
   assert.match(PANEL, /elemento\.offsetParent !== null/, 'only what is visible can take the focus')
