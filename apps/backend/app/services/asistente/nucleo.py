@@ -21,10 +21,13 @@ REDIRECCION_SISMOS_Y_VOLCANES = "De sismos y volcanes no te puedo hablar: mirá 
 
 _TORMENTAS_O_AVISOS = re.compile(r"\b(?:tormenta|granizo|temporal|alert|avis|alarm|advertenc|emergenc)\w*")
 _TORMENTA = re.compile(r"\btormenta\w*")
-_PUNTO_DECIMAL = re.compile(r"(?<=\d)\.(?=\d)")  # "22.4" sí; el punto que cierra una oración ("22 °C.") no
+# Solo el punto de uno o dos decimales ("22.4", "6.55"): no el de miles ("1.000 m"), no una fecha con puntos ("17.12.2026"), no
+# el punto que cierra una oración ("22 °C.").
+_PUNTO_DECIMAL = re.compile(r"(?<=\d)\.(?=\d{1,2}(?!\d|\.\d))")
 
 # Si una franja o un día de la hoja trae `"tormenta": true` y el modelo no la nombra, la pone el código (el prompt es una ayuda,
 # no una garantía: en la prueba real, "¿va a llover esta tarde?" con tormenta se contestó solo con los milímetros).
+# Ojo: la frase oficial de aviso se agrega porque este texto contiene "tormenta" (ver `_TORMENTAS_O_AVISOS`); una prueba lo cuida.
 FRASE_TORMENTA = "El pronóstico marca posibles tormentas."
 
 

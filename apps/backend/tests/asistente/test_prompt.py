@@ -80,6 +80,9 @@ def test_las_instrucciones_cubren_las_reglas_que_el_verificador_hace_cumplir():
         "500 caracteres",                         # el largo
         "coma decimal",                           # 22,4 y no 22.4 (se escribe así en Argentina)
         '"tormenta": true',                       # una franja con tormenta se dice, aunque pregunten por la lluvia
+        "empezá por responder",                   # la respuesta primero y la cifra después
+        'no uses la palabra "franja"',            # la jerga de la hoja no llega al usuario
+        "ofreciendo más ayuda",                   # sin cierres de chatbot
     ):
         assert regla in texto, regla
 
