@@ -281,7 +281,7 @@ export function buildVerdict(
 
   // Con un aviso crítico no hay línea de lluvia (ver arriba).
   if (critical.length === 0) {
-    lines.push(...rainOrClearLines({ ahead, nowMs, horizon, baseDate, stormDue: storm !== undefined, drizzleHint }))
+    lines.push(...rainOrClearLines({ ahead, nowMs, horizon, baseDate, stormDue: storm !== undefined, drizzleHint, yellow }))
   }
 
   if (!storm) {
@@ -298,6 +298,9 @@ function stormLine(storm: HourlyEntry, baseDate: string): VerdictLine {
   return line('storm', `Riesgo ${level} de tormentas${dayPrefix(storm.date, baseDate)} a las${NBSP}`, fact(storm.hour_label))
 }
 
+/** El aviso habla de tormentas o lluvias: lo que el "sin lluvia" del modelo no puede desmentir en silencio. */
+const avisaLluvia = (alerta: SmnAlerta): boolean => /tormenta|lluvia/i.test(alerta.tipo)
+
 interface LluviaOContexto {
   ahead: HourlyEntry[]
   nowMs: number
@@ -306,6 +309,8 @@ interface LluviaOContexto {
   /** Ya hay una línea de riesgo de tormentas: no se le pone debajo un "sin lluvia" ni un "llovizna posible". */
   stormDue: boolean
   drizzleHint: boolean
+  /** Avisos amarillos dentro del horizonte (los críticos quitan la línea de lluvia). */
+  yellow: SmnAlerta[]
 }
 
 /** El tramo de lluvia más fuerte y el siguiente; sin lluvia (y sin tormenta), "sin lluvia" o "llovizna posible". */
@@ -344,13 +349,15 @@ function rainLines(runs: RainRun[], baseDate: string): VerdictLine[] {
   return lines
 }
 
-function noRainLine({ ahead, horizon, drizzleHint }: LluviaOContexto): VerdictLine {
+function noRainLine({ ahead, horizon, drizzleHint, yellow }: LluviaOContexto): VerdictLine {
   if (drizzleHint) return line('rain', 'Llovizna posible, sin lluvia medida en el pronóstico')
   // "Hoy ni mañana" solo si las franjas cubren hasta el fin de mañana; si no, no se promete más de lo que hay.
   const lastIndex = ahead.length - 1
   const coverageEnd = ahead[lastIndex].timestamp * 1000 + slotHours(ahead, lastIndex) * HOUR_MS
   const horizonText = coverageEnd >= horizon ? 'hoy ni mañana' : 'en las próximas horas'
-  return line('clear', `Sin lluvia prevista ${horizonText}`)
+  // Bajo un aviso amarillo de tormentas o lluvias, "sin lluvia" a secas contradiría al SMN: se atribuye al modelo.
+  const sinLluvia = yellow.some(avisaLluvia) ? 'El modelo no marca lluvia' : 'Sin lluvia prevista'
+  return line('clear', `${sinLluvia} ${horizonText}`)
 }
 
 /** "Ráfagas de hasta 55 km/h del NE [mañana] a las 17:00" con la mayor ráfaga; null si ninguna pasa el umbral. */
