@@ -14,6 +14,9 @@ import {
   textoEsperaBoton,
   TITULO_PANEL,
   TITULO_RESPUESTAS_RAPIDAS,
+  BOTON_HABLAR,
+  BOTON_DEJAR_DE_ESCUCHAR,
+  TEXTO_ESCUCHANDO,
 } from '../src/lib/asistente/copy.ts'
 import type { ErrorPanel } from '../src/lib/asistente/cliente.ts'
 
@@ -100,7 +103,7 @@ test('the validation texts say what to do', () => {
 test('the first-use notice is the one the owner approved (D6) and has a button', () => {
   assert.equal(
     AVISO_PRIMER_USO.texto,
-    'Lo que escribís se envía a un proveedor de IA en EE. UU. para redactar la respuesta. No incluyas datos personales. No guardamos lo que escribís.',
+    'Lo que escribís se envía a un proveedor de IA en EE. UU. para redactar la respuesta. No incluyas datos personales. No guardamos lo que escribís. Si dictás con el micrófono, el audio lo transcribe el servicio de voz de tu navegador y nosotros solo recibimos el texto.',
   )
   assert.equal(AVISO_PRIMER_USO.boton, 'Entendido')
   assert.ok(AVISO_PRIMER_USO.titulo.length > 0)
@@ -129,4 +132,18 @@ test('the button says how long to wait while the person is blocked', () => {
   assert.equal(textoEsperaBoton(30), 'Esperá 30 s')
   assert.equal(textoEsperaBoton(125), 'Esperá 3 min')
   assert.equal(textoEsperaBoton(7200), 'Esperá 2 h')
+})
+
+test('the first-use notice says that dictation is processed by the browser speech service', () => {
+  assert.match(AVISO_PRIMER_USO.texto, /micr[óo]fono/)
+  assert.match(AVISO_PRIMER_USO.texto, /navegador/)
+  assert.match(AVISO_PRIMER_USO.texto, /proveedor de IA en EE\. UU\./, 'it still says what it said before')
+})
+
+test('the dictation texts are short, voseo, and never name a provider', () => {
+  for (const texto of [BOTON_HABLAR, BOTON_DEJAR_DE_ESCUCHAR, TEXTO_ESCUCHANDO]) {
+    assert.ok(texto.length > 3 && texto.length < 40, texto)
+    assert.doesNotMatch(texto, /Google|Apple|Groq|IA\b/)
+  }
+  assert.equal(BOTON_HABLAR, 'Hablar')
 })

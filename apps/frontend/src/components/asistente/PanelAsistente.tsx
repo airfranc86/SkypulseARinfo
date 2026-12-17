@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { ContenidoPanel } from '@/components/asistente/ContenidoPanel'
+import { useDictado } from '@/hooks/useDictado'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useViewportVisual } from '@/hooks/useViewportVisual'
 import type { UsoAsistente } from '@/hooks/useAsistente'
@@ -8,6 +9,7 @@ import { TITULO_PANEL, textoDeValidacion } from '@/lib/asistente/copy'
 import { destinoDelTab } from '@/lib/asistente/foco'
 import type { HumorMora } from '@/lib/asistente/humor'
 import type { RespuestaRapida } from '@/lib/asistente/respuestasRapidas'
+import { unirTexto } from '@/lib/asistente/voz'
 
 export interface PanelAsistenteProps {
   /** Id of the dialog (the bubble points at it with `aria-controls`). */
@@ -99,7 +101,14 @@ export function PanelAsistente(props: PanelAsistenteProps) {
   // On a wide screen the card floats above the bubble: that space is not available height.
   const { desplazamiento, alturaMaxima } = useViewportVisual(abierto, esAncho ? props.separacionInferior : 0)
 
+  // Dictation fills the field; only the person's tap on "Preguntar" sends. Closed panel: the microphone is released.
+  const voz = useDictado(abierto && aceptado, (dictado) => {
+    setTexto((actual) => unirTexto(actual, dictado))
+    setMensaje(null)
+  })
+
   const alEnviar = () => {
+    voz.cancelar()
     const resultado = uso.enviar(texto)
     if (resultado === 'vacia' || resultado === 'larga' || resultado === 'sin-ubicacion') {
       setMensaje(textoDeValidacion(resultado))
@@ -142,6 +151,7 @@ export function PanelAsistente(props: PanelAsistenteProps) {
           alEnviar={alEnviar}
           alEntender={alEntender}
           alCerrar={props.alCerrar}
+          voz={{ soportado: voz.soportado, escuchando: voz.escuchando, error: voz.error, alAlternar: voz.alternar }}
         />
       </div>
     </div>

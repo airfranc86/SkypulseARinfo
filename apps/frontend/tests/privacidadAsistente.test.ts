@@ -111,3 +111,11 @@ test('la página de privacidad pasa la bandera del asistente a la política', ()
   assert.match(pagina, /seccionesPrivacidad\(undefined, undefined, true\)/)
   assert.match(pagina, /: SECCIONES_PRIVACIDAD/, 'apagada, dibuja la política de siempre')
 })
+
+test('la política dice que el dictado lo procesa el servicio de voz del navegador y que SkyPulse no recibe el audio', () => {
+  const t = texto(seccion())
+  assert.match(t, /micr[óo]fono/)
+  assert.match(t, /servicio de reconocimiento de voz de tu navegador/)
+  assert.match(t, /no recibe el audio/i)
+  assert.match(t, /Google en Chrome o Apple en Safari/)
+})

@@ -212,7 +212,7 @@ test('the field has a border strong enough for a control (3:1), set inline becau
 
 test('the red of the messages is mixed with the text color so it keeps 4.5:1 on the card', () => {
   assert.match(CONTENIDO, /const COLOR_ERROR = 'color-mix\(in srgb, var\(--color-destructive\) \d+%, var\(--color-foreground\)\)'/)
-  assert.equal((CONTENIDO.match(/COLOR_ERROR/g) ?? []).length, 3, 'defined once, used for the message and the counter')
+  assert.equal((CONTENIDO.match(/COLOR_ERROR/g) ?? []).length, 4, 'defined once, used for the validation message, the dictation error and the counter')
   assert.doesNotMatch(sinComentarios(CONTENIDO).replace(/const COLOR_ERROR[^\n]*/, ''), /var\(--color-destructive\)/)
 })
 
@@ -261,4 +261,36 @@ test('the countdown ends: when nothing is left the wait is cleared', () => {
 
 test('the quick answers are only computed while the panel is open', () => {
   assert.match(sinComentarios(RAPIDAS), /if \(!activo\) return undefined/)
+})
+
+// ── Dictation (speak instead of typing) ──────────────────────────────────
+
+test('the microphone button exists only where the browser can dictate, is a real toggle button and is big enough to tap', () => {
+  assert.match(CONTENIDO, /voz\?\.soportado/)
+  assert.match(CONTENIDO, /aria-pressed=\{voz\.escuchando\}/)
+  assert.match(CONTENIDO, /aria-label=\{voz\.escuchando \? BOTON_DEJAR_DE_ESCUCHAR : BOTON_HABLAR\}/)
+  const boton = CONTENIDO.slice(CONTENIDO.indexOf('aria-pressed={voz.escuchando}') - 400, CONTENIDO.indexOf('aria-pressed={voz.escuchando}') + 400)
+  assert.match(boton, /min-h-11 min-w-11/)
+  assert.match(boton, /disabled=\{enviando\}/)
+})
+
+test('listening is announced in the live region and a dictation error is an alert, both only when there is something to say', () => {
+  assert.match(CONTENIDO, /voz\?\.escuchando && \(/)
+  assert.match(CONTENIDO, /TEXTO_ESCUCHANDO/)
+  assert.match(CONTENIDO, /voz\?\.error && \(/)
+  assert.match(CONTENIDO, /role="alert"/)
+})
+
+test('the container feeds the field from the dictation and stops it when the panel closes', () => {
+  assert.match(PANEL, /useDictado\(/)
+  assert.match(PANEL, /unirTexto\(/)
+  assert.match(PANEL, /abierto/)
+  const hook = leer('hooks/useDictado.ts')
+  assert.match(hook, /abortar\(\)/, 'the session is aborted on close and on unmount')
+})
+
+test('dictation never sends the question by itself: only the person taps "Preguntar"', () => {
+  const hook = sinComentarios(leer('hooks/useDictado.ts'))
+  assert.doesNotMatch(hook, /enviar/i)
+  assert.doesNotMatch(sinComentarios(leer('lib/asistente/voz.ts')), /enviar/i)
 })
