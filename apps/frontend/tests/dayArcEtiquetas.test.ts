@@ -25,7 +25,7 @@ test('DayArc: la etiqueta de luz va en su propia línea, no a la altura de las h
 
 test('DayArc: el alto del dibujo alcanza para la línea de la etiqueta de luz', () => {
   const alto = Number(/viewBox="0 0 200 (\d+)"/.exec(fuente)?.[1])
-  const y = /cy \+ (\d+)/.exec(`${yDelTexto('dayArc.daylight_label')}`.replace('cy+', 'cy + '))
+  const y = /CY \+ (\d+)/.exec(`${yDelTexto('dayArc.daylight_label')}`.replace('CY+', 'CY + '))
   assert.ok(Number.isFinite(alto) && y, 'viewBox o y de la etiqueta ilegibles')
   const cy = 100
   assert.ok(cy + Number(y[1]) + 4 <= alto, 'la etiqueta de luz queda cortada por el borde del dibujo')
