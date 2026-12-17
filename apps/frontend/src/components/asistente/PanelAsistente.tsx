@@ -31,6 +31,56 @@ function elementosEnfocables(raiz: HTMLElement): HTMLElement[] {
 }
 
 /**
+ * Where the focus goes each time the panel opens: to what the person has to do (accept the notice, or write). Returns the
+ * callback refs the content hangs on its field and its "Entendido" button.
+ */
+function useFocoAlAbrir(abierto: boolean, aceptado: boolean) {
+  const campoRef = useRef<HTMLTextAreaElement | null>(null)
+  const entendidoRef = useRef<HTMLButtonElement | null>(null)
+  const alMontarCampo = useCallback((el: HTMLTextAreaElement | null) => {
+    campoRef.current = el
+  }, [])
+  const alMontarEntendido = useCallback((el: HTMLButtonElement | null) => {
+    entendidoRef.current = el
+  }, [])
+
+  useEffect(() => {
+    if (!abierto) return undefined
+    const foco = setTimeout(() => (aceptado ? campoRef : entendidoRef).current?.focus({ preventScroll: true }), 0)
+    return () => clearTimeout(foco)
+  }, [abierto, aceptado])
+
+  return { alMontarCampo, alMontarEntendido }
+}
+
+/** On a phone (modal) Tab wraps around inside the sheet instead of walking to the page hidden under it. */
+function trampaDeTab(e: KeyboardEvent<HTMLDivElement>, esAncho: boolean): void {
+  if (e.key !== 'Tab' || esAncho) return
+  const lista = elementosEnfocables(e.currentTarget)
+  if (lista.length === 0) {
+    e.preventDefault()
+    return
+  }
+  const destino = destinoDelTab(lista.indexOf(document.activeElement as HTMLElement), lista.length, e.shiftKey)
+  if (destino !== null) {
+    e.preventDefault()
+    lista[destino].focus()
+  }
+}
+
+const CLASES_PANEL =
+  'fixed inset-x-0 bottom-[var(--mora-desplazamiento)] z-50 flex flex-col overflow-hidden rounded-t-2xl border border-b-0 border-[var(--color-border)] shadow-2xl sm:inset-x-auto sm:bottom-[calc(var(--mora-separacion)+var(--mora-desplazamiento))] sm:left-6 sm:w-96 sm:rounded-2xl sm:border-b'
+
+function estiloDelPanel(desplazamiento: number, separacion: number, alturaMaxima: number | string): CSSProperties {
+  return {
+    '--mora-desplazamiento': `${desplazamiento}px`,
+    '--mora-separacion': `${separacion}px`,
+    maxHeight: alturaMaxima,
+    background: 'var(--color-card)',
+  } as CSSProperties
+}
+
+/**
  * Mora's question panel: a floating card above the bubble on a wide screen and a bottom sheet on a phone. It stays mounted
  * once opened (hidden when closed), so closing it by accident does not lose the answer nor cancel the question.
  *
@@ -44,24 +94,10 @@ export function PanelAsistente(props: PanelAsistenteProps) {
   const [texto, setTexto] = useState('')
   const [mensaje, setMensaje] = useState<string | null>(null)
   const [aceptado, setAceptado] = useState(() => avisoAceptado(almacenLocal(window)))
-  const campoRef = useRef<HTMLTextAreaElement | null>(null)
-  const entendidoRef = useRef<HTMLButtonElement | null>(null)
-  const alMontarCampo = useCallback((el: HTMLTextAreaElement | null) => {
-    campoRef.current = el
-  }, [])
-  const alMontarEntendido = useCallback((el: HTMLButtonElement | null) => {
-    entendidoRef.current = el
-  }, [])
+  const { alMontarCampo, alMontarEntendido } = useFocoAlAbrir(abierto, aceptado)
   const esAncho = useMediaQuery('(min-width: 640px)')
   // On a wide screen the card floats above the bubble: that space is not available height.
   const { desplazamiento, alturaMaxima } = useViewportVisual(abierto, esAncho ? props.separacionInferior : 0)
-
-  // When it opens, the focus goes to what the person has to do: accept the notice or write.
-  useEffect(() => {
-    if (!abierto) return undefined
-    const foco = setTimeout(() => (aceptado ? campoRef : entendidoRef).current?.focus({ preventScroll: true }), 0)
-    return () => clearTimeout(foco)
-  }, [abierto, aceptado])
 
   const alEnviar = () => {
     const resultado = uso.enviar(texto)
@@ -69,21 +105,6 @@ export function PanelAsistente(props: PanelAsistenteProps) {
       setMensaje(textoDeValidacion(resultado))
     } else if (resultado === 'enviada') {
       setMensaje(null)
-    }
-  }
-
-  // On a phone (modal) Tab wraps around inside the sheet instead of walking to the page hidden under it.
-  const alTeclear = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== 'Tab' || esAncho) return
-    const lista = elementosEnfocables(e.currentTarget)
-    if (lista.length === 0) {
-      e.preventDefault()
-      return
-    }
-    const destino = destinoDelTab(lista.indexOf(document.activeElement as HTMLElement), lista.length, e.shiftKey)
-    if (destino !== null) {
-      e.preventDefault()
-      lista[destino].focus()
     }
   }
 
@@ -99,16 +120,9 @@ export function PanelAsistente(props: PanelAsistenteProps) {
       aria-label={TITULO_PANEL}
       aria-modal={esAncho ? undefined : true}
       hidden={!abierto}
-      onKeyDown={alTeclear}
-      className="fixed inset-x-0 bottom-[var(--mora-desplazamiento)] z-50 flex flex-col overflow-hidden rounded-t-2xl border border-b-0 border-[var(--color-border)] shadow-2xl sm:inset-x-auto sm:bottom-[calc(var(--mora-separacion)+var(--mora-desplazamiento))] sm:left-6 sm:w-96 sm:rounded-2xl sm:border-b"
-      style={
-        {
-          '--mora-desplazamiento': `${desplazamiento}px`,
-          '--mora-separacion': `${props.separacionInferior}px`,
-          maxHeight: alturaMaxima,
-          background: 'var(--color-card)',
-        } as CSSProperties
-      }
+      onKeyDown={(e) => trampaDeTab(e, esAncho)}
+      className={CLASES_PANEL}
+      style={estiloDelPanel(desplazamiento, props.separacionInferior, alturaMaxima)}
     >
       <div className="min-h-0 overflow-y-auto overscroll-contain">
         <ContenidoPanel
