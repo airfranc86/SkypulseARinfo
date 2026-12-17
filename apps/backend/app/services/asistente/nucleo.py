@@ -20,6 +20,12 @@ RESPUESTA_SIN_DATO = "No tengo ese dato a mano. Probá de nuevo en un rato o mir
 REDIRECCION_SISMOS_Y_VOLCANES = "De sismos y volcanes no te puedo hablar: mirá las páginas de Terremotos y Volcanes."
 
 _TORMENTAS_O_AVISOS = re.compile(r"\b(?:tormenta|granizo|temporal|alert|avis|alarm|advertenc|emergenc)\w*")
+_TORMENTA = re.compile(r"\btormenta\w*")
+_PUNTO_DECIMAL = re.compile(r"(?<=\d)\.(?=\d)")  # "22.4" sí; el punto que cierra una oración ("22 °C.") no
+
+# Si una franja o un día de la hoja trae `"tormenta": true` y el modelo no la nombra, la pone el código (el prompt es una ayuda,
+# no una garantía: en la prueba real, "¿va a llover esta tarde?" con tormenta se contestó solo con los milímetros).
+FRASE_TORMENTA = "El pronóstico marca posibles tormentas."
 
 
 @dataclass(frozen=True)
@@ -30,12 +36,27 @@ class Respuesta:
     motivos: tuple[str, ...] = ()
 
 
+def _hay_tormenta(valor: object) -> bool:
+    if isinstance(valor, dict):
+        return valor.get("tormenta") is True or any(_hay_tormenta(v) for v in valor.values())
+    if isinstance(valor, (list, tuple)):
+        return any(_hay_tormenta(v) for v in valor)
+    return False
+
+
+def _con_coma_decimal(texto: str) -> str:
+    """En Argentina los decimales llevan coma ("22,4 °C"); el modelo copia el punto del JSON de la hoja."""
+    return _PUNTO_DECIMAL.sub(",", texto)
+
+
 def _con_frases_obligatorias(texto: str, hoja: Hoja) -> str:
     """Agrega las frases fijas que corresponden: las pone el código, no el modelo, así nunca faltan ni se alteran."""
     if not texto.strip():
         return texto
     partes = [texto.strip()]
-    habla_de_avisos = "avisos" in hoja.bloques or _TORMENTAS_O_AVISOS.search(normalizar(texto))
+    if _hay_tormenta(hoja.datos) and not _TORMENTA.search(normalizar(texto)):
+        partes.append(FRASE_TORMENTA)
+    habla_de_avisos = "avisos" in hoja.bloques or _TORMENTAS_O_AVISOS.search(normalizar(" ".join(partes)))
     if habla_de_avisos and FRASE_AVISO_OFICIAL not in texto:
         partes.append(FRASE_AVISO_OFICIAL)
     if {"metar", "taf"} & set(hoja.bloques) and FRASE_AERONAUTICA not in texto:
@@ -63,7 +84,7 @@ async def responder(
     if not hoja.tiene_datos:
         return _sin_dato(hoja)  # sin datos no se gasta una llamada al modelo
 
-    texto = _con_frases_obligatorias(await modelo.generar(pregunta, hoja), hoja)
+    texto = _con_frases_obligatorias(_con_coma_decimal(await modelo.generar(pregunta, hoja)), hoja)
     veredicto = verificar(texto, hoja)
     if not veredicto.ok:
         return _sin_dato(hoja, veredicto.motivos)

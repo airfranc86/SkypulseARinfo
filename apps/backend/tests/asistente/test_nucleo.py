@@ -3,7 +3,9 @@ import pytest
 
 from app.services.asistente.enrutador import Ruta
 from app.services.asistente.modelo import ModeloFalso
-from app.services.asistente.nucleo import REDIRECCION_SISMOS_Y_VOLCANES, RESPUESTA_SIN_DATO, responder
+from app.services.asistente.nucleo import (
+    FRASE_TORMENTA, REDIRECCION_SISMOS_Y_VOLCANES, RESPUESTA_SIN_DATO, responder,
+)
 from app.services.asistente.verificador import FRASE_AERONAUTICA, FRASE_AVISO_OFICIAL, MAX_CARACTERES
 from tests.asistente import escenarios as esc
 
@@ -123,3 +125,43 @@ async def test_si_se_le_da_la_ruta_ya_calculada_no_vuelve_a_enrutar():
         "¿Hubo un terremoto?", esc.templado(), espia, ruta=ruta, ahora_utc=esc.AHORA,
     )  # la pregunta sola sería "fuera de alcance"
     assert r.estado == "ok" and r.bloques == ("ahora",) and espia.llamados == 1
+
+
+# --- Tormenta en la hoja: la menciona el código si el modelo la calla (la prueba real g04, 2026-12-17) -------------------
+
+
+async def test_si_la_hoja_marca_tormenta_y_el_modelo_la_calla_la_respuesta_la_menciona_con_la_frase_oficial():
+    espia = ModeloEspia("Sí, va a llover durante la tarde: 6,5 mm entre las 12:00 y las 15:00.")
+    r = await _responder("¿Va a llover esta tarde?", esc.tormenta_con_aviso(), espia)
+    assert r.estado == "ok"
+    assert FRASE_TORMENTA in r.texto
+    assert r.texto.endswith(FRASE_AVISO_OFICIAL)
+
+
+async def test_si_el_modelo_ya_habla_de_tormenta_no_se_repite_la_frase():
+    espia = ModeloEspia("Sí, con tormenta: 6,5 mm entre las 12:00 y las 15:00.")
+    r = await _responder("¿Va a llover esta tarde?", esc.tormenta_con_aviso(), espia)
+    assert r.estado == "ok" and FRASE_TORMENTA not in r.texto
+    assert r.texto.count(FRASE_AVISO_OFICIAL) == 1
+
+
+async def test_sin_tormenta_en_la_hoja_el_texto_no_cambia():
+    espia = ModeloEspia("No, la probabilidad de lluvia es del 5 %.")
+    r = await _responder("¿Va a llover esta tarde?", esc.templado(), espia)
+    assert r.texto == "No, la probabilidad de lluvia es del 5 %."
+
+
+# --- Coma decimal: en Argentina se escribe 22,4 y el modelo escribe 22.4 ----------------------------------------------
+
+
+async def test_los_decimales_con_punto_salen_con_coma():
+    espia = ModeloEspia("Hace 22.4 °C con 55 % de humedad y viento de 12 km/h.")
+    r = await _responder("¿Cómo está el clima?", esc.templado(), espia)
+    assert r.estado == "ok"
+    assert "22,4 °C" in r.texto and "22.4" not in r.texto
+
+
+async def test_el_punto_que_cierra_una_oracion_no_se_toca():
+    espia = ModeloEspia("Hace 22.4 °C. Está templado.")
+    r = await _responder("¿Qué temperatura hace ahora?", esc.templado(), espia)
+    assert r.texto == "Hace 22,4 °C. Está templado."
