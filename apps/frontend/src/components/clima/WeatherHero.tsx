@@ -104,114 +104,150 @@ export function WeatherHero({ current, today, verdict, severity = null, sources 
       className="rounded-2xl p-5 sm:p-8"
       style={{ position: 'relative', background: 'var(--color-card)' }}
     >
-      {/* Ahora: ícono + temperatura + condición */}
-      <div className="flex items-center gap-4">
-        <WeatherIcon code={current.icon} size={72} className="sm:size-24" isDay={current.is_day} />
-
-        <div className="flex-1 min-w-0">
-          <p
-            className="text-[3.5rem] sm:text-7xl md:text-8xl font-bold leading-none tracking-tight"
-            style={{ fontFamily: 'var(--font-serif)', fontVariantNumeric: 'lining-nums', color: 'var(--color-foreground)' }}
-          >
-            {current.temp_c !== null ? Math.round(current.temp_c) : '—'}
-            {/* El ° de Playfair a este cuerpo es un aro casi tan alto como el número: se compone
-                aparte, en la sans y a escala de símbolo. */}
-            {current.temp_c !== null && (
-              <span
-                aria-hidden="true"
-                className="align-top ml-1 text-[0.42em] font-medium"
-                style={{ fontFamily: 'var(--font-sans)' }}
-              >
-                °
-              </span>
-            )}
-            {current.temp_c !== null && <span className="sr-only"> grados</span>}
-          </p>
-          {/* "Ahora" delante: la lista de abajo describe el día entero y puede decir otra cosa
-              ("Mayormente despejado" para el día, "Despejado" en este momento). */}
-          {current.description && (
-            <p className="mt-1.5 text-base sm:text-lg" style={{ color: 'var(--color-muted-foreground)' }}>
-              <span className="font-medium" style={{ color: 'var(--color-foreground)' }}>Ahora</span>
-              {' · '}
-              {current.description}
-            </p>
-          )}
-        </div>
-      </div>
-
-      {/* Máxima, mínima y sensación en una línea (antes: cuatro cajas de 289 px) */}
-      {(today || current.feels_like_c !== null) && (
-        <p className="mt-3 text-base font-medium tabular-nums" style={{ color: 'var(--color-foreground)' }}>
-          {today && (today.temp_max !== null || today.temp_min !== null) && (
-            <>
-              <span>Máx {formatDegrees(today.temp_max)}</span>
-              <span aria-hidden="true" style={{ color: 'var(--color-muted-foreground)' }}> · </span>
-              <span style={{ color: 'var(--color-muted-foreground)' }}>Mín {formatDegrees(today.temp_min)}</span>
-            </>
-          )}
-          {current.feels_like_c !== null && (
-            <>
-              {today && (today.temp_max !== null || today.temp_min !== null) && (
-                <span aria-hidden="true" style={{ color: 'var(--color-muted-foreground)' }}> · </span>
-              )}
-              <span style={{ color: 'var(--color-muted-foreground)' }}>Sensación {formatDegrees(current.feels_like_c)}</span>
-            </>
-          )}
-        </p>
-      )}
-
-      {/* Lo que viene: hora, cantidad e intensidad, sin porcentajes ni promesas. La primera línea es el titular. */}
-      {verdict.length > 0 && (
-        <div role="group" aria-label="Lo que viene hoy y mañana" className="mt-4 space-y-2">
-          {verdict.map((line, index) => {
-            const { Icon, color } = line.tone === 'alert' ? ALERT_TONE[line.level ?? 'naranja'] : TONE[line.tone]
-            const headline = index === 0
-            const light = line.tone === 'alert' && line.level === 'amarillo'
-            return (
-              <p
-                key={line.text}
-                className={cn('flex items-start gap-2.5 leading-snug', headline ? (light ? 'text-xl font-medium' : 'text-xl font-semibold') : 'text-base')}
-                style={{ color: 'var(--color-foreground)' }}
-              >
-                <Icon
-                  size={headline ? 24 : 20}
-                  strokeWidth={1.75}
-                  className="mt-0.5 shrink-0"
-                  style={{ color }}
-                  aria-hidden="true"
-                />
-                <span>
-                  {line.segments.map((segment, i) =>
-                    segment.fact ? (
-                      <span key={i} style={{ color }}>{segment.text}</span>
-                    ) : (
-                      segment.text
-                    ),
-                  )}
-                </span>
-              </p>
-            )
-          })}
-        </div>
-      )}
-
-      {/* Condiciones ahora, en texto (antes: cajas con ícono, etiqueta y valor) */}
-      <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" style={{ color: 'var(--color-muted-foreground)' }}>
-        {current.humidity !== null && (
-          <span>
-            Humedad <span className="font-medium" style={{ color: 'var(--color-foreground)' }}>{Math.round(current.humidity)}%</span>
-          </span>
-        )}
-        {wind && <WindReadingText wind={wind} degrees={current.wind_dir_deg} tone={windTone} />}
-        {current.uv_index !== null && <UvReading index={current.uv_index} />}
-      </p>
+      <NowReading current={current} />
+      <TemperatureRange today={today} feelsLike={current.feels_like_c} />
+      <VerdictList verdict={verdict} />
+      <ConditionsLine current={current} wind={wind} windTone={windTone} />
 
       {/* Del dato a la decisión: las herramientas que usan este mismo pronóstico */}
       <div className="mt-4">
         <ToolShortcuts />
       </div>
 
-      {/* Pie: de dónde salen los datos del "ahora" (observación o modelo), cuándo, y sus avisos */}
+      <HeroFooter sources={sources} sourceFooter={sourceFooter} notices={notices} attribution={attribution} />
+    </div>
+    </BorderGlow>
+  )
+}
+
+/** Ahora: ícono + temperatura + condición. */
+function NowReading({ current }: { current: CurrentDetailed }) {
+  return (
+    <div className="flex items-center gap-4">
+      <WeatherIcon code={current.icon} size={72} className="sm:size-24" isDay={current.is_day} />
+
+      <div className="flex-1 min-w-0">
+        <p
+          className="text-[3.5rem] sm:text-7xl md:text-8xl font-bold leading-none tracking-tight"
+          style={{ fontFamily: 'var(--font-serif)', fontVariantNumeric: 'lining-nums', color: 'var(--color-foreground)' }}
+        >
+          {current.temp_c !== null ? Math.round(current.temp_c) : '—'}
+          {/* El ° de Playfair a este cuerpo es un aro casi tan alto como el número: se compone
+              aparte, en la sans y a escala de símbolo. */}
+          {current.temp_c !== null && (
+            <span
+              aria-hidden="true"
+              className="align-top ml-1 text-[0.42em] font-medium"
+              style={{ fontFamily: 'var(--font-sans)' }}
+            >
+              °
+            </span>
+          )}
+          {current.temp_c !== null && <span className="sr-only"> grados</span>}
+        </p>
+        {/* "Ahora" delante: la lista de abajo describe el día entero y puede decir otra cosa
+            ("Mayormente despejado" para el día, "Despejado" en este momento). */}
+        {current.description && (
+          <p className="mt-1.5 text-base sm:text-lg" style={{ color: 'var(--color-muted-foreground)' }}>
+            <span className="font-medium" style={{ color: 'var(--color-foreground)' }}>Ahora</span>
+            {' · '}
+            {current.description}
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Máxima, mínima y sensación en una línea (antes: cuatro cajas de 289 px). */
+function TemperatureRange({ today, feelsLike }: { today?: DailyEntry; feelsLike: number | null }) {
+  const hasRange = Boolean(today && (today.temp_max !== null || today.temp_min !== null))
+  if (!today && feelsLike === null) return null
+  return (
+    <p className="mt-3 text-base font-medium tabular-nums" style={{ color: 'var(--color-foreground)' }}>
+      {today && hasRange && (
+        <>
+          <span>Máx {formatDegrees(today.temp_max)}</span>
+          <span aria-hidden="true" style={{ color: 'var(--color-muted-foreground)' }}> · </span>
+          <span style={{ color: 'var(--color-muted-foreground)' }}>Mín {formatDegrees(today.temp_min)}</span>
+        </>
+      )}
+      {feelsLike !== null && (
+        <>
+          {hasRange && (
+            <span aria-hidden="true" style={{ color: 'var(--color-muted-foreground)' }}> · </span>
+          )}
+          <span style={{ color: 'var(--color-muted-foreground)' }}>Sensación {formatDegrees(feelsLike)}</span>
+        </>
+      )}
+    </p>
+  )
+}
+
+/** Lo que viene: hora, cantidad e intensidad, sin porcentajes ni promesas. La primera línea es el titular. */
+function VerdictList({ verdict }: { verdict: VerdictLine[] }) {
+  if (verdict.length === 0) return null
+  return (
+    <div role="group" aria-label="Lo que viene hoy y mañana" className="mt-4 space-y-2">
+      {verdict.map((line, index) => {
+        const { Icon, color } = line.tone === 'alert' ? ALERT_TONE[line.level ?? 'naranja'] : TONE[line.tone]
+        const headline = index === 0
+        const light = line.tone === 'alert' && line.level === 'amarillo'
+        return (
+          <p
+            key={line.text}
+            className={cn('flex items-start gap-2.5 leading-snug', headline ? (light ? 'text-xl font-medium' : 'text-xl font-semibold') : 'text-base')}
+            style={{ color: 'var(--color-foreground)' }}
+          >
+            <Icon
+              size={headline ? 24 : 20}
+              strokeWidth={1.75}
+              className="mt-0.5 shrink-0"
+              style={{ color }}
+              aria-hidden="true"
+            />
+            <span>
+              {line.segments.map((segment, i) =>
+                segment.fact ? (
+                  <span key={i} style={{ color }}>{segment.text}</span>
+                ) : (
+                  segment.text
+                ),
+              )}
+            </span>
+          </p>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Condiciones ahora, en texto (antes: cajas con ícono, etiqueta y valor). */
+function ConditionsLine({ current, wind, windTone }: { current: CurrentDetailed; wind: WindReading | null; windTone: string }) {
+  return (
+    <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" style={{ color: 'var(--color-muted-foreground)' }}>
+      {current.humidity !== null && (
+        <span>
+          Humedad <span className="font-medium" style={{ color: 'var(--color-foreground)' }}>{Math.round(current.humidity)}%</span>
+        </span>
+      )}
+      {wind && <WindReadingText wind={wind} degrees={current.wind_dir_deg} tone={windTone} />}
+      {current.uv_index !== null && <UvReading index={current.uv_index} />}
+    </p>
+  )
+}
+
+interface HeroFooterProps {
+  sources?: ReactNode
+  sourceFooter: string
+  notices: NoticeLine[]
+  attribution: string | null
+}
+
+/** Pie: de dónde salen los datos del "ahora" (observación o modelo), cuándo, y sus avisos. */
+function HeroFooter({ sources, sourceFooter, notices, attribution }: HeroFooterProps) {
+  return (
+    <>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         {sources}
         <span className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
@@ -228,8 +264,7 @@ export function WeatherHero({ current, today, verdict, severity = null, sources 
           )}
         </div>
       )}
-    </div>
-    </BorderGlow>
+    </>
   )
 }
 
