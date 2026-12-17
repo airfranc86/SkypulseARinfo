@@ -293,12 +293,34 @@ test('un aviso amarillo no oculta el pronóstico: la lluvia va primero y el avis
   assert.equal(last.level, 'amarillo')
 })
 
-test('un aviso amarillo sin lluvia prevista: el "sin lluvia" y las ráfagas van antes que el aviso', () => {
+test('un aviso amarillo de tormentas sin lluvia prevista: la línea dice que es del modelo, y las ráfagas van antes que el aviso', () => {
   assert.deepEqual(plain(withAlerts(hourly({}, { gust: { 3: 55 } }), [AMARILLO])), [
-    'Sin lluvia prevista hoy ni mañana',
+    'El modelo no marca lluvia hoy ni mañana',
     'Ráfagas de hasta 55 km/h a las 17:00',
     AMARILLO_LINE,
   ])
+})
+
+// FRA-472, A2: nunca un "Sin lluvia prevista" a secas bajo un aviso del SMN que habla de tormentas o lluvias.
+
+test('un amarillo de lluvias también atribuye el "sin lluvia" al modelo', () => {
+  const lluvias = alertaEntre('amarillo', 'Lluvias', ZONED('2026-09-19', '09:00'), ZONED('2026-09-19', '20:59'))
+  assert.equal(plain(withAlerts(hourly(), [lluvias]))[0], 'El modelo no marca lluvia hoy ni mañana')
+})
+
+test('un amarillo de otro fenómeno (viento) no cambia el "sin lluvia"', () => {
+  const viento = alertaEntre('amarillo', 'Viento', ZONED('2026-09-19', '09:00'), ZONED('2026-09-19', '20:59'))
+  assert.equal(plain(withAlerts(hourly(), [viento]))[0], 'Sin lluvia prevista hoy ni mañana')
+})
+
+test('un amarillo de tormentas ya vencido no cuenta: el "sin lluvia" queda como siempre', () => {
+  const vencido = alertaEntre('amarillo', 'Tormentas', ZONED('2026-09-17', '09:00'), ZONED('2026-09-18', '09:00'))
+  assert.deepEqual(plain(withAlerts(hourly(), [vencido])), ['Sin lluvia prevista hoy ni mañana'])
+})
+
+test('con un amarillo de tormentas y franjas que no llegan al fin de mañana, el horizonte sigue siendo honesto', () => {
+  const corto = hourly().slice(0, 10)
+  assert.equal(plain(withAlerts(corto, [AMARILLO]))[0], 'El modelo no marca lluvia en las próximas horas')
 })
 
 test('un aviso amarillo conserva la segunda línea de lluvia y el riesgo de tormentas del modelo', () => {
@@ -331,11 +353,11 @@ test('dos amarillos: una sola línea, la que empieza antes, con "+1 aviso más";
   const tarde = alertaEntre('amarillo', 'Viento', ZONED('2026-09-19', '15:00'), ZONED('2026-09-19', '20:00'))
   const otra = alertaEntre('amarillo', 'Lluvias', ZONED('2026-09-19', '18:00'), ZONED('2026-09-19', '22:00'))
   assert.deepEqual(plain(withAlerts(hourly({}, {}), [tarde, AMARILLO])), [
-    'Sin lluvia prevista hoy ni mañana',
+    'El modelo no marca lluvia hoy ni mañana',
     `${AMARILLO_LINE} · +1 aviso más`,
   ])
   assert.deepEqual(plain(withAlerts(hourly({}, {}), [tarde, otra, AMARILLO])), [
-    'Sin lluvia prevista hoy ni mañana',
+    'El modelo no marca lluvia hoy ni mañana',
     `${AMARILLO_LINE} · +2 avisos más`,
   ])
 })
@@ -343,7 +365,7 @@ test('dos amarillos: una sola línea, la que empieza antes, con "+1 aviso más";
 test('un amarillo en curso va antes que uno futuro', () => {
   const enCurso = alertaEntre('amarillo', 'Viento', ZONED('2026-09-18', '10:00'), ZONED('2026-09-18', '22:00'))
   assert.deepEqual(plain(withAlerts(hourly(), [AMARILLO, enCurso])), [
-    'Sin lluvia prevista hoy ni mañana',
+    'El modelo no marca lluvia hoy ni mañana',
     'Aviso amarillo del SMN: Viento · hasta las 22:00 · +1 aviso más',
   ])
 })
