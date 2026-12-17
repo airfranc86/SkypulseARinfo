@@ -28,6 +28,8 @@ interface Props {
   nowMs?: number
   openDate?: string | null
   onToggleDay?: (date: string) => void
+  /** Una línea con la fuente y la hora del pronóstico, al pie de la lista (FRA-472, M5). */
+  sourceLine?: string
 }
 
 const MODEL_OPTIONS: { id: ForecastModel; label: string }[] = [
@@ -54,6 +56,7 @@ export function Forecast7d({
   nowMs,
   openDate,
   onToggleDay,
+  sourceLine,
 }: Props) {
   const partialNotice = missingAnchorNotice(forecastModels)
 
@@ -95,6 +98,12 @@ export function Forecast7d({
           onToggleDay={onToggleDay}
         />
       </div>
+
+      {sourceLine && (
+        <p className="px-5 py-3 text-xs" style={{ color: 'var(--color-muted-foreground)', borderTop: '1px solid var(--color-border)' }}>
+          {sourceLine}
+        </p>
+      )}
     </div>
   )
 }

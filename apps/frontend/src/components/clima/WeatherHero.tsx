@@ -10,6 +10,7 @@ import type { VerdictLine, VerdictTone } from '@/lib/weatherVerdict'
 import type { CurrentDetailed, DailyEntry } from '@/lib/api'
 import {
   describeNotices,
+  describeNow,
   describeSourceFooter,
   describeWind,
   sourceAttribution,
@@ -122,6 +123,7 @@ export function WeatherHero({ current, today, verdict, severity = null, sources 
 
 /** Ahora: ícono + temperatura + condición. */
 function NowReading({ current }: { current: CurrentDetailed }) {
+  const now = describeNow(current)
   return (
     <div className="flex items-center gap-4">
       <WeatherIcon code={current.icon} size={72} className="sm:size-24" isDay={current.is_day} />
@@ -147,11 +149,11 @@ function NowReading({ current }: { current: CurrentDetailed }) {
         </p>
         {/* "Ahora" delante: la lista de abajo describe el día entero y puede decir otra cosa
             ("Mayormente despejado" para el día, "Despejado" en este momento). */}
-        {current.description && (
+        {now && (
           <p className="mt-1.5 text-base sm:text-lg" style={{ color: 'var(--color-muted-foreground)' }}>
             <span className="font-medium" style={{ color: 'var(--color-foreground)' }}>Ahora</span>
             {' · '}
-            {current.description}
+            {now}
           </p>
         )}
       </div>
