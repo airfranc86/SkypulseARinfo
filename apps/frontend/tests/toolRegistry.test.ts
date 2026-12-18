@@ -164,8 +164,7 @@ test('fuera del registro, el menú y la portada no nombran a mano las herramient
   const files = [
     '../src/App.tsx',
     '../src/pages/Landing.tsx',
-    '../src/components/ui/InfiniteNavRail.tsx',
-    '../src/components/ui/LayerGlyph.tsx',
+    '../src/components/ui/MenuPrincipal.tsx',
     '../src/components/landing/DecisionShortcuts.tsx',
     '../src/components/landing/NowCard.tsx',
     '../src/lib/navContrast.ts',
