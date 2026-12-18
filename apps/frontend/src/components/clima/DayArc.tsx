@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { WeatherIcon } from '@/components/ui/WeatherIcon'
 import type { DayArcInfo, MoonPhaseInfo } from '@/lib/api'
 
@@ -137,50 +137,82 @@ function ArcLabels({ dayArc }: Pick<Props, 'dayArc'>) {
   )
 }
 
+const SNOW_LEVEL_HELP =
+  'Cota de nieve: altura aproximada sobre el nivel del mar a partir de la cual puede nevar. Por debajo de este nivel la precipitación cae como lluvia.'
+
 /** Footer: moon phase and, when there is one, the snow level. */
 function DayArcFooter({ moonPhase, snowLevelM }: Pick<Props, 'moonPhase' | 'snowLevelM'>) {
-  return (
-    <div className="mt-3 flex items-center justify-between text-sm">
-      <div className="flex items-center gap-2">
-        <WeatherIcon code={moonPhase.icon} size={24} />
-        <span style={{ color: 'var(--color-muted-foreground)' }}>
-          {moonPhase.name}
-        </span>
-        <span
-          className="text-xs px-1.5 py-0.5 rounded-full"
-          style={{ background: 'rgba(200,168,75,0.08)', color: 'var(--color-primary)' }}
-        >
-          {Math.round(moonPhase.illumination * 100)}%
-        </span>
-      </div>
+  // The snow level help opens on tap or keyboard: a `title` tooltip needs a hover, which a phone does not have.
+  const [helpOpen, setHelpOpen] = useState(false)
+  const helpId = useId()
 
-      {snowLevelM !== null && <SnowLevel snowLevelM={snowLevelM} />}
-    </div>
+  return (
+    <>
+      <div className="mt-3 flex items-center justify-between text-sm">
+        <div className="flex items-center gap-2">
+          <WeatherIcon code={moonPhase.icon} size={24} />
+          <span style={{ color: 'var(--color-muted-foreground)' }}>
+            {moonPhase.name}
+          </span>
+          <span
+            className="text-xs px-1.5 py-0.5 rounded-full"
+            style={{ background: 'rgba(200,168,75,0.08)', color: 'var(--color-primary)' }}
+          >
+            {Math.round(moonPhase.illumination * 100)}%
+          </span>
+        </div>
+
+        {snowLevelM !== null && (
+          <SnowLevel
+            snowLevelM={snowLevelM}
+            helpOpen={helpOpen}
+            helpId={helpId}
+            onToggleHelp={() => setHelpOpen((open) => !open)}
+          />
+        )}
+      </div>
+      {snowLevelM !== null && helpOpen && (
+        <p id={helpId} className="mt-2 text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
+          {SNOW_LEVEL_HELP}
+        </p>
+      )}
+    </>
   )
 }
 
-function SnowLevel({ snowLevelM }: { snowLevelM: number }) {
+interface SnowLevelProps {
+  snowLevelM: number
+  helpOpen: boolean
+  helpId: string
+  onToggleHelp: () => void
+}
+
+function SnowLevel({ snowLevelM, helpOpen, helpId, onToggleHelp }: SnowLevelProps) {
   return (
     <div className="flex items-center gap-1.5">
       <span>❄️</span>
       <span className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
         Cota {Math.round(snowLevelM).toLocaleString('es-AR')} m
       </span>
-      <span
-        title="Cota de nieve: altura aproximada sobre el nivel del mar a partir de la cual puede nevar. Por debajo de este nivel la precipitación cae como lluvia."
-        aria-label="¿Qué es la cota de nieve?"
+      <button
+        type="button"
+        onClick={onToggleHelp}
+        title={SNOW_LEVEL_HELP}
         // The "Volver al inicio" bubble hides while this passes under it (it covered the "?" on a phone).
         data-scroll-bubble-guard=""
+        aria-label="¿Qué es la cota de nieve?"
+        aria-expanded={helpOpen}
+        aria-controls={helpOpen ? helpId : undefined}
         className="inline-flex items-center justify-center rounded-full text-[11px] font-bold cursor-help select-none"
         style={{
-          width: '20px', height: '20px',
+          width: '24px', height: '24px',
           background: 'rgba(200,168,75,0.15)',
           color: 'var(--color-primary)',
           border: '1px solid rgba(200,168,75,0.3)',
         }}
       >
         ?
-      </span>
+      </button>
     </div>
   )
 }
