@@ -123,6 +123,30 @@ test('an error is reported as a sentence, never as a code', () => {
   assert.match(error, /micr[óo]fono/i)
 })
 
+test('an error ends the session at once, so the panel stops saying it is listening', () => {
+  Falso.creados = 0
+  const { dictado, eventos } = armar()
+  dictado.iniciar()
+  Falso.ultimo!.onerror!({ error: 'not-allowed' })
+  assert.deepEqual(eventos.map((e) => e.split(':')[0]), ['empezar', 'error', 'terminar'])
+  dictado.iniciar() // the next press is a new session, even if the browser never sent `end`
+  assert.equal(Falso.creados, 2)
+})
+
+test('the late `end` of a session that already failed does not end the next one', () => {
+  Falso.creados = 0
+  const { dictado, eventos } = armar()
+  dictado.iniciar()
+  const fallida = Falso.ultimo!
+  fallida.onerror!({ error: 'network' })
+  dictado.iniciar()
+  eventos.length = 0
+  fallida.onend!()
+  assert.deepEqual(eventos, [])
+  dictado.iniciar() // the new session is still the running one: no third session
+  assert.equal(Falso.creados, 2)
+})
+
 test('stopping asks the browser to finish (so what was said is still delivered); aborting throws it away', () => {
   const a = armar()
   a.dictado.iniciar()
