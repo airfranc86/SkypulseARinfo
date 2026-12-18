@@ -111,8 +111,8 @@ test('/alertas no está en el registro de herramientas (que tiene exactamente 17
   assert.ok(!codigo('lib/toolRegistry.ts').includes('/alertas'))
 })
 
-test('la barra de navegación no cambió: no menciona alertas', () => {
-  assert.ok(!/alertas/i.test(codigo('components/ui/InfiniteNavRail.tsx')))
+test('el menú no menciona alertas: la campana es la única entrada', () => {
+  assert.ok(!/alertas/i.test(codigo('components/ui/MenuPrincipal.tsx')))
 })
 
 // ── El permiso se pide solo desde "Activar avisos" ───────────────────────────

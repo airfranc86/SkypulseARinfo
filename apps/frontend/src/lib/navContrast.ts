@@ -186,25 +186,3 @@ export function oklchHue(hex: string): number {
   const [, a, b] = toOklab(hex)
   return ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360
 }
-
-/**
- * CSS custom properties for a layer pill or card, in one place: the component spreads them inline and
- * `index.css` (`.layer-pill`) turns them into tint, border, glyph and states.
- */
-export function layerCssVars(colors: PillColors, ink: string): Record<string, string> {
-  const { accent, label } = colors
-  return {
-    '--layer': accent,
-    '--layer-label': label,
-    '--layer-ink': ink,
-    '--layer-tint': `${accent}${LAYER_PRESENCE.tint.idle}`,
-    '--layer-tint-hover': `${accent}${LAYER_PRESENCE.tint.hover}`,
-    '--layer-border': `${accent}${LAYER_PRESENCE.border.idle}`,
-    '--layer-border-hover': `${accent}${LAYER_PRESENCE.border.hover}`,
-    '--layer-glyph-dim': `${accent}${LAYER_PRESENCE.glyph.pill}`,
-    '--layer-ink-dim': `${ink}${LAYER_PRESENCE.glyph.current}`,
-    '--layer-tag': `${accent}${CARD_ALPHA.tag}`,
-    '--layer-tag-dim': `${accent}${LAYER_PRESENCE.glyph.tag}`,
-    '--layer-altimeter-dim': `${accent}${CARD_ALPHA.altimeter}`,
-  }
-}
