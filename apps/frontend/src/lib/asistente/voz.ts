@@ -88,11 +88,20 @@ function configurar(rec: ReconocimientoVoz, avisos: AvisosDeDictado, alAcabar: (
     const texto = textoFinal(evento)
     if (texto !== '') avisos.alTexto(texto)
   }
-  rec.onerror = (evento) => avisos.alError(textoDeErrorDeVoz(evento.error))
-  rec.onend = () => {
+  // A failure ends the session too: some browsers send `end` late or never after an error, and the panel would keep
+  // saying "Te escucho…" under the error. `terminada` makes that late `end` a no-op, so it cannot end a newer session.
+  let terminada = false
+  const terminar = () => {
+    if (terminada) return
+    terminada = true
     alAcabar()
     avisos.alTerminar()
   }
+  rec.onerror = (evento) => {
+    avisos.alError(textoDeErrorDeVoz(evento.error))
+    terminar()
+  }
+  rec.onend = terminar
 }
 
 /** `start()` throws `InvalidStateError` while the browser is still busy with a previous session; anything else is unknown. */
