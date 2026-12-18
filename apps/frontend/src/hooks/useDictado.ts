@@ -9,7 +9,7 @@ export interface UsoDictado {
   error: string | null
   /** Starts or stops listening (what was said so far is still delivered when it stops). */
   alternar: () => void
-  /** Throws the session away: nothing is delivered (a question was sent, the panel closed). */
+  /** Throws the session away: nothing is delivered (a question was sent, the panel closed). It also drops the last error. */
   cancelar: () => void
 }
 
@@ -51,7 +51,11 @@ export function useDictado(activo: boolean, alTexto: (texto: string) => void): U
     return () => dictado?.abortar()
   }, [activo, dictado])
 
-  const cancelar = useCallback(() => dictado?.abortar(), [dictado])
+  // A microphone error belongs to the press that failed: once a question is sent it is stale and must not stay under the field.
+  const cancelar = useCallback(() => {
+    dictado?.abortar()
+    setError(null)
+  }, [dictado])
 
   const alternar = useCallback(() => {
     if (!dictado) return
