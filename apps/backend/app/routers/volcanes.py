@@ -27,7 +27,7 @@ router = APIRouter()
         "2 horas (60 s si falta algún volcán)."
     ),
 )
-@limiter.limit("10/minute")
+@limiter.limit("30/minute")
 async def get_volcanes_status(request: Request) -> VolcanesResponse:
     logger.info("GET /volcanes")
     return await get_volcanes()
