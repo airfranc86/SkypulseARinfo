@@ -93,8 +93,8 @@ test('la configuración se lee una sola vez del entorno y la campana solo se mue
 test('la campana va en la fila del header, justo después del selector de ubicación', () => {
   const picker = APP.indexOf('<LocationPicker')
   const campana = APP.indexOf('<CampanaAvisos')
-  const navRail = APP.indexOf('<InfiniteNavRail')
-  assert.ok(picker !== -1 && picker < campana && campana < navRail)
+  const finDelHeader = APP.indexOf('</header>')
+  assert.ok(picker !== -1 && picker < campana && campana < finDelHeader)
   // Después del div `flex-1 min-w-0` del selector (que sigue pudiendo achicarse) y dentro de la misma fila.
   assert.match(APP, /<\/div>\s*\{CONFIG_ALERTAS\.visible && <CampanaAvisos \/>\}\s*<\/div>/)
   assert.match(APP, /<div className="flex-1 min-w-0">\s*<LocationPicker/)

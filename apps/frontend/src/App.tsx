@@ -19,7 +19,6 @@ import { leerConfigAlertas } from '@/lib/alertas/config'
 import { leerConfigAsistente } from '@/lib/asistente/config'
 import { getConsent, setConsent, loadGTM, type ConsentStatus } from '@/lib/consent'
 import { DESKTOP_MEDIA_QUERY, shouldShowThreads } from '@/lib/motionPreference'
-import { navRow, type Tool } from '@/lib/toolRegistry'
 import { CookieConsentBanner } from '@/components/ui/CookieConsentBanner'
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
 import {
@@ -30,7 +29,7 @@ import {
 import { useModelStatusDispatch } from '@/hooks/useModelStatus'
 import { DATA_PAGE_PATH, OPEN_METEO_URL } from '@/lib/siteLinks'
 import { CafecitoButton } from '@/components/ui/CafecitoButton'
-import { InfiniteNavRail, type NavRailItem } from '@/components/ui/InfiniteNavRail'
+import { MenuPrincipal } from '@/components/ui/MenuPrincipal'
 import { ScrollToTopBubble } from '@/components/ui/ScrollToTopBubble'
 
 // Static imports — critical path (landing + primary forecast)
@@ -179,25 +178,6 @@ const CONFIG_ALERTAS = leerConfigAlertas(import.meta.env)
 const CONFIG_ASISTENTE = leerConfigAsistente(import.meta.env)
 const GALERIA_DE_MORA = CONFIG_ASISTENTE.visible && import.meta.env.DEV
 
-// ── Nav items ─────────────────────────────────────────────────────────────────
-
-/**
- * Label, icon, colors and layer come from the tool registry (contrast-checked). A legacy icon takes the
- * full tool color inline; a layer icon inherits its color from `.layer-pill` (ink on the current page).
- */
-const navItem = (tool: Tool): Omit<NavRailItem, 'badge'> => {
-  const { path, label, Icon, colors } = tool
-  return tool.look === 'layer'
-    ? { to: path, label, emoji: <Icon size={15} />, colors, layer: tool.layer }
-    : { to: path, label, emoji: <Icon size={15} style={{ color: colors.accent }} />, colors }
-}
-
-/** Live-data tools — require location + backend (Row 1, scrolls ←) */
-const NAV_TOOLS_BASE: Omit<NavRailItem, 'badge'>[] = navRow('tools').map(navItem)
-
-/** Reference pages (Row 2, scrolls →) */
-const NAV_CATALOG: NavRailItem[] = navRow('catalog').map(navItem)
-
 // ── Skip link ─────────────────────────────────────────────────────────────────
 
 const MAIN_ID = 'contenido-principal'
@@ -213,43 +193,37 @@ function skipToContent(event: ReactMouseEvent<HTMLAnchorElement>) {
 
 // ── Layout pieces ────────────────────────────────────────────────────────────
 
-/** The tools row of the nav, with the reactive Volcanes badge. */
-function useNavTools(): NavRailItem[] {
+/** Marks for the menu links, by route: today only the reactive Volcanes alert dot. */
+function useNavBadges(): Record<string, ReactNode> {
   const { data: volcanesData } = useVolcanes()
 
-  // T-11: memoize to avoid new array/element references on every location update
+  // T-11: memoize to avoid new element references on every location update
   // FRA-343: a volcano without data ('sin_datos') never lights the badge nor sets its color.
   const volcanBadge = useMemo(() => volcanNavBadge(volcanesData), [volcanesData])
   const volcanAlertColor = volcanBadge.color
 
-  // Inject reactive Volcanes badge into the tools row
-  const navTools = useMemo(
-    () => NAV_TOOLS_BASE.map(item =>
-      item.to === '/volcanes' && volcanBadge.show
-        ? {
-            ...item,
-            badge: (
-              <span
-                aria-label="Alerta volcánica activa"
-                style={{
-                  position: 'absolute' as const,
-                  top: '-5px',
-                  right: '-7px',
-                  width: '7px',
-                  height: '7px',
-                  borderRadius: '50%',
-                  background: volcanAlertColor,
-                  animation: 'pulse 1.5s cubic-bezier(0.4,0,0.6,1) infinite',
-                }}
-              />
-            ),
-          }
-        : item
-    ),
+  return useMemo(
+    () => volcanBadge.show
+      ? {
+          '/volcanes': (
+            <span
+              aria-label="Alerta volcánica activa"
+              style={{
+                position: 'absolute' as const,
+                top: '-5px',
+                right: '-7px',
+                width: '7px',
+                height: '7px',
+                borderRadius: '50%',
+                background: volcanAlertColor,
+                animation: 'pulse 1.5s cubic-bezier(0.4,0,0.6,1) infinite',
+              }}
+            />
+          ),
+        }
+      : {},
     [volcanBadge.show, volcanAlertColor],
   )
-
-  return navTools
 }
 
 /** Decorative shader — only on desktop (min-width: 1024px) + no prefers-reduced-motion. */
@@ -283,10 +257,10 @@ function ThreadsBackground() {
 type LocationState = ReturnType<typeof useLocationState>
 
 type AppHeaderProps = Pick<LocationState, 'geoLoading' | 'geoError' | 'selectCity' | 'detectLocation'> & {
-  navTools: NavRailItem[]
+  navBadges: Record<string, ReactNode>
 }
 
-function AppHeader({ navTools, geoLoading, geoError, selectCity, detectLocation }: AppHeaderProps) {
+function AppHeader({ navBadges, geoLoading, geoError, selectCity, detectLocation }: AppHeaderProps) {
   return (
     <header className="sticky top-0 z-40 border-b border-[var(--color-border)] bg-[var(--color-background)]/95 backdrop-blur supports-[backdrop-filter]:bg-[var(--color-background)]/60">
       {/* Logo + LocationPicker: row always, logo shrinks, picker fills remaining space */}
@@ -304,6 +278,7 @@ function AppHeader({ navTools, geoLoading, geoError, selectCity, detectLocation 
             SkyPulse
           </span>
         </Link>
+        <MenuPrincipal badges={navBadges} />
         <div className="flex-1 min-w-0">
           <LocationPicker
             label="Buscar ciudad..."
@@ -322,7 +297,6 @@ function AppHeader({ navTools, geoLoading, geoError, selectCity, detectLocation 
           <p className="-mt-1 pb-2 text-xs text-[var(--color-muted-foreground)]">{geoError}</p>
         )}
       </div>
-      <InfiniteNavRail tools={navTools} catalog={NAV_CATALOG} />
     </header>
   )
 }
@@ -415,7 +389,7 @@ interface RootLayoutProps {
 function RootLayout(props: RootLayoutProps) {
   const { location, isFallback, geoLoading, geoError, selectCity, detectLocation } =
     useLocationState()
-  const navTools = useNavTools()
+  const navBadges = useNavBadges()
 
   usePageTitle()
   useGTMPageView()
@@ -429,7 +403,7 @@ function RootLayout(props: RootLayoutProps) {
       </a>
       <ThreadsBackground />
       <AppHeader
-        navTools={navTools}
+        navBadges={navBadges}
         geoLoading={geoLoading}
         geoError={geoError}
         selectCity={selectCity}
