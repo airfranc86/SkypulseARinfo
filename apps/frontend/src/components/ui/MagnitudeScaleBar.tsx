@@ -92,17 +92,18 @@ export function MagnitudeScaleBar({ activeMagnitude }: MagnitudeScaleBarProps) {
             }}
           />
 
-          {/* Active magnitude dot on the bar — slides to its new position instead of jumping, so a refetch reads as "the situation moved" */}
+          {/* Active magnitude dot on the bar — slides to its new position instead of jumping, so a refetch reads as "the situation moved".
+              Positioned with `left` (not a translateX(100%) of a full-width box): at M7+ that box stuck out a whole bar-width
+              to the right and made /terremotos scroll sideways on a desktop. */}
           {activeIdx >= 0 && (
             <div
               aria-hidden="true"
-              className="motion-safe:[transition:transform_0.6s_cubic-bezier(0.16,1,0.3,1)]"
+              className="motion-safe:[transition:left_0.6s_cubic-bezier(0.16,1,0.3,1)]"
               style={{
                 position: 'absolute',
-                left: 0,
+                left: `${(activeIdx / (n - 1)) * 100}%`,
                 top: '-5px',
-                width: '100%',
-                transform: `translateX(${(activeIdx / (n - 1)) * 100}%)`,
+                width: 0,
               }}
             >
               <div
