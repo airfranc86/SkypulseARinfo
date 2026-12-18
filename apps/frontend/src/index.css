@@ -121,6 +121,12 @@ body::before {
   to   { opacity: 1; transform: translateY(0); }
 }
 
+/* ── Header menu panel: drops a few pixels into place (MenuPrincipal, motion-safe only) ── */
+@keyframes menuDrop {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
 @keyframes shimmer {
   0%   { background-position: -200% 0; }
   100% { background-position:  200% 0; }

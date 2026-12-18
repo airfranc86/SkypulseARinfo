@@ -28,12 +28,24 @@ test('el botón dice si el panel está abierto y el panel se cierra con Escape',
 })
 
 test('el panel se cierra al elegir un destino o al tocar fuera', () => {
-  assert.match(menu, /onClick=\{\(\) => setOpen\(false\)\}/)
+  assert.match(menu, /onPick=\{\(\) => setOpen\(false\)\}/)
+  assert.match(menu, /onClick=\{onPick\}/)
   assert.match(menu, /pointerdown/)
 })
 
 test('el menú no se mueve solo: sin requestAnimationFrame ni animaciones infinitas', () => {
   assert.ok(!/requestAnimationFrame|infinite/.test(menu))
+})
+
+test('el panel entra con un solo movimiento corto, y solo si la persona no pidió reducir movimiento', () => {
+  assert.match(menu, /motion-safe:animate-\[menuDrop_180ms_/)
+  assert.match(read('../src/index.css'), /@keyframes menuDrop \{/)
+})
+
+test('el panel declara su elevación una sola vez: borde, sin sombra encima', () => {
+  const nav = menu.slice(menu.indexOf('<nav'), menu.indexOf('>', menu.indexOf('<nav')))
+  assert.match(nav, /border-b/)
+  assert.ok(!/shadow-/.test(nav))
 })
 
 test('la alerta de volcán sigue marcando su enlace en el menú', () => {
