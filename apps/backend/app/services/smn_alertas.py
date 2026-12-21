@@ -24,6 +24,10 @@ Design:
     failure still below the quarantine threshold (the guids are retried on the next
     refresh; the successful ones stay cached). In that case the alert list is empty. The
     public function never raises.
+  - A new batch is about 300 new documents, more than the SMN lets through at once. So
+    while a read is only cut short (transient failures, no unusable document and no feed
+    item skipped), the last complete one keeps being served, together with whatever arrived
+    since, for up to ``smn_cap_stale_max_seconds`` counted from that complete read.
   - Quarantine: a document that downloads with HTTP 200 but is unusable (malformed XML, no
     polygon, unreadable date, missing status, DTD, over the byte cap) fails by content.
     After ``smn_cap_content_failures_before_skip`` consecutive content failures (default 3;
@@ -149,6 +153,15 @@ _RETRY_BASE_SECONDS: Final = 60.0
 _RETRY_MAX_SECONDS: Final = 600.0
 # After an HTTP 429 wait out the SMN's whole 10-minute window.
 _RATE_LIMIT_BACKOFF_SECONDS: Final = 600.0
+# Logged on a 429: what the answer says about the limit and whether the CDN or the SMN sent it.
+_RATE_LIMIT_HEADERS: Final = (
+    "retry-after",
+    "x-ratelimit-limit",
+    "x-ratelimit-remaining",
+    "x-ratelimit-reset",
+    "cf-cache-status",
+    "server",
+)
 
 # CAP severity -> `nivel` (the colour the frontend draws), in ONE place.
 #   Severe   -> naranja : verified by the owner on 2026-10-06.
@@ -204,6 +217,9 @@ class _FeedState:
     # guid -> consecutive content failures (downloaded with HTTP 200 but unusable); a count
     # at or above the threshold means the guid is quarantined.
     content_failures: Mapping[str, int] = field(default_factory=dict)
+    # The last complete read, kept only while the current one is cut short.
+    previous_complete: Mapping[str, CapAlert] = field(default_factory=dict)
+    previous_complete_at: float | None = None  # monotonic seconds
 
 
 _state: _FeedState = _FeedState()
@@ -549,7 +565,10 @@ async def _get_bytes(url: str, max_bytes: int) -> tuple[bytes, str]:
         "GET", url, headers=_HEADERS, timeout=settings.http_timeout_seconds
     ) as response:
         if response.status_code == 429:
-            raise RateLimitedError("the SMN answered 429 Too Many Requests")
+            headers = " ".join(
+                f"{name}={response.headers.get(name, '-')[:80]!r}" for name in _RATE_LIMIT_HEADERS
+            )
+            raise RateLimitedError(f"the SMN answered 429 Too Many Requests: {headers}")
         response.raise_for_status()
         if response.status_code != 200:
             raise UnexpectedStatusError(f"HTTP {response.status_code}")
@@ -600,7 +619,9 @@ async def _fetch_documents(guids: list[str]) -> _Downloads:
                 data, _ = await _get_bytes(guid, settings.smn_cap_document_max_bytes)
                 fetched[guid] = parse_cap_alert(data)
                 raw[guid] = data
-            except RateLimitedError:
+            except RateLimitedError as exc:
+                if not rate_limited:  # the others in flight got the same answer
+                    logger.warning("smn_alertas: %s (after %d documents)", exc, len(fetched))
                 rate_limited = True
             except CapParseError as exc:  # size cap, DTD/NUL, malformed or unusable CAP
                 content_failures[guid] = f"{type(exc).__name__}: {str(exc)[:200]}"
@@ -891,6 +912,12 @@ async def _refresh(previous: _FeedState, passes: int = 1) -> _FeedState:
     else:
         logger.warning(summary, *log_args)
         next_attempt_at = attempt + _retry_delay(failures, downloads.rate_limited)
+    if not (transient and not undecided and feed.skipped == 0):  # not merely cut short
+        kept, kept_at = {}, None
+    elif previous.complete:
+        kept, kept_at = previous.entries, previous.last_feed_ok
+    else:
+        kept, kept_at = previous.previous_complete, previous.previous_complete_at
     return _FeedState(
         entries={g: merged[g] for g in feed.guids if g in merged},
         next_attempt_at=next_attempt_at,
@@ -898,6 +925,8 @@ async def _refresh(previous: _FeedState, passes: int = 1) -> _FeedState:
         complete=complete,
         failures=failures,
         content_failures=counts,
+        previous_complete=kept,
+        previous_complete_at=kept_at,
     )
 
 
@@ -906,12 +935,14 @@ def _refresh_due(state: _FeedState, now: float) -> bool:
 
 
 def _is_available(state: _FeedState, now: float) -> bool:
-    if state.last_feed_ok is None or not state.complete:
+    read_at = state.last_feed_ok if state.complete else state.previous_complete_at
+    # `previous_complete_at` is None unless the current read was only cut short.
+    if read_at is None:
         return False
     limit = max(
         settings.smn_cap_stale_max_seconds, settings.cache_ttl_smn_alertas_seconds
     )
-    return now - state.last_feed_ok <= limit
+    return now - read_at <= limit
 
 
 def _to_minute(moment: datetime | None) -> datetime | None:
@@ -989,7 +1020,8 @@ def _respuesta(
     if not available:
         return SmnAlertasResponse(alertas=[], available=False, fetched_at=now)
     return SmnAlertasResponse(
-        alertas=_select_alerts(state.entries, now, lat, lon),
+        # `previous_complete` is empty unless the current read was cut short.
+        alertas=_select_alerts({**state.previous_complete, **state.entries}, now, lat, lon),
         available=True,
         fetched_at=now,
     )

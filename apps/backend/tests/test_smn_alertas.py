@@ -2007,3 +2007,73 @@ class TestDuplicateAlerts:
         result = await _read_copies([_copy(), with_area])
         (alert,) = result.alertas
         assert alert.area is not None and alert.area.descripcion == "Capital"
+
+
+# ---------------------------------------------------------------------------
+# A new batch that arrives incomplete (429) keeps the last complete one
+# ---------------------------------------------------------------------------
+
+
+class TestIncompleteNewBatch:
+    _REFUSED = httpx.Response(429, headers={"retry-after": "120", "cf-cache-status": "MISS"})
+
+    async def _read_complete_then_refused(self, mock: respx.MockRouter, clock: _Clock):
+        """A clean read of the storm, then a new batch where only the Zonda document arrives."""
+        feed = mock.get(_FEED_URL).mock(return_value=_feed_response(STORM_SEVERE))
+        _doc_route(mock, STORM_SEVERE)
+        await get_smn_alertas()
+
+        feed.mock(return_value=_feed_response(ZONDA, STORM_CORDOBA))
+        _doc_route(mock, ZONDA)
+        refused = mock.get(_url(STORM_CORDOBA)).mock(return_value=self._REFUSED)
+        clock.advance(settings.cache_ttl_smn_alertas_seconds + 1)
+        return feed, refused, await get_smn_alertas()
+
+    async def test_serves_the_last_complete_batch_plus_what_arrived(self, clock: _Clock):
+        with respx.mock(assert_all_called=False) as mock:
+            await self._read_complete_then_refused(mock, clock)
+            result = await get_smn_alertas()
+            peeked = mod.peek_smn_alertas()
+
+        assert result.available is True
+        assert sorted(a.tipo for a in result.alertas) == ["Tormentas", "Viento Zonda"]
+        assert peeked.alertas == result.alertas
+
+    async def test_the_last_complete_batch_expires_counting_from_its_read(self, clock: _Clock):
+        with respx.mock(assert_all_called=False) as mock:
+            feed, _, _ = await self._read_complete_then_refused(mock, clock)
+            feed.mock(return_value=httpx.Response(503))
+            clock.advance(601)  # past the 429 window; a failed read must not renew the age
+            still = await get_smn_alertas()
+            clock.advance(
+                settings.smn_cap_stale_max_seconds - settings.cache_ttl_smn_alertas_seconds - 601
+            )
+            expired = await get_smn_alertas()
+
+        assert still.available is True
+        assert expired.available is False and expired.alertas == []
+
+    async def test_a_complete_new_batch_replaces_the_old_one(self, clock: _Clock):
+        with respx.mock(assert_all_called=False) as mock:
+            _, refused, _ = await self._read_complete_then_refused(mock, clock)
+            refused.mock(return_value=httpx.Response(200, content=_load(STORM_CORDOBA)))
+            clock.advance(601)
+            result = await get_smn_alertas(*RIO_CUARTO)
+            everything = await get_smn_alertas()
+
+        assert result.available is True and result.alertas == []  # the old storm is gone
+        assert sorted(a.tipo for a in everything.alertas) == ["Tormentas", "Viento Zonda"]
+
+    async def test_a_429_logs_the_response_headers_once(
+        self, clock: _Clock, caplog: pytest.LogCaptureFixture
+    ):
+        names = [f"CAP_synthetic_{i}.xml" for i in range(12)]
+        with respx.mock(assert_all_called=False) as mock:
+            mock.get(_FEED_URL).mock(return_value=_feed_response(*names))
+            for name in names:
+                mock.get(_url(name)).mock(return_value=self._REFUSED)
+            await get_smn_alertas()
+
+        refusals = [r.getMessage() for r in caplog.records if "429" in r.getMessage()]
+        assert len(refusals) == 1
+        assert "retry-after='120'" in refusals[0] and "cf-cache-status='MISS'" in refusals[0]
