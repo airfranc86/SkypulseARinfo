@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildVerdict, gustsByDate, rainIntensity, slotHours } from '../src/lib/weatherVerdict.ts'
+import { readFileSync } from 'node:fs'
+import { buildVerdict, gustsByDate, rainIntensity, slotHours, slotIcon, stormRisk } from '../src/lib/weatherVerdict.ts'
 
 // Hora de referencia: 14:47 hora argentina (UTC-3) del 18/09/2026.
 const NOW_MS = Date.UTC(2026, 8, 18, 17, 47)
@@ -26,10 +27,11 @@ interface TestEntry {
  */
 function hourly(
   mm: Record<number, number> = {},
-  { stepHours = 1, gust = {}, convective = {} }: {
+  { stepHours = 1, gust = {}, convective = {}, codes = {} }: {
     stepHours?: number
     gust?: Record<number, number>
     convective?: Record<number, 'high' | 'severe'>
+    codes?: Record<number, number>
   } = {},
 ): TestEntry[] {
   const out: TestEntry[] = []
@@ -44,7 +46,7 @@ function hourly(
       temp_c: 15,
       precip_mm: mm[h] ?? 0,
       precip_prob: (mm[h] ?? 0) > 0.1 ? 100 : 0,
-      weather_code: 1,
+      weather_code: codes[h] ?? 1,
       icon: 'clear-day',
       is_day: true,
       wind_gusts_kmh: gust[h] ?? 12,
@@ -115,7 +117,7 @@ test('llovizna sin lluvia medida', () => {
 })
 
 test('riesgo de tormentas reemplaza a las ráfagas y encabeza', () => {
-  const lines = verdict(hourly({ 2: 1 }, { gust: { 3: 55 }, convective: { 4: 'high' } }))
+  const lines = verdict(hourly({ 2: 1 }, { gust: { 3: 55 }, convective: { 4: 'high' }, codes: { 4: 95 } }))
   assert.equal(lines.length, 2)
   assert.equal(lines[0], 'Riesgo alto de tormentas a las 18:00')
   assert.ok(lines[1].startsWith('Lluvia'))
@@ -162,7 +164,7 @@ test('con aviso crítico se conservan las ráfagas y el riesgo de tormentas del 
     'Aviso rojo del SMN: Tormentas · hasta las 21:00',
     'Ráfagas de hasta 55 km/h a las 17:00',
   ])
-  assert.deepEqual(plain(withAlerts(hourly({}, { convective: { 4: 'high' } }), [ROJO])), [
+  assert.deepEqual(plain(withAlerts(hourly({}, { convective: { 4: 'high' }, codes: { 4: 95 } }), [ROJO])), [
     'Aviso rojo del SMN: Tormentas · hasta las 21:00',
     'Riesgo alto de tormentas a las 18:00',
   ])
@@ -197,9 +199,48 @@ test('del aviso, el tipo y la vigencia viajan marcados como hechos', () => {
 })
 
 test('riesgo alto de tormentas sin aviso es el titular y no se le pone debajo un "sin lluvia"', () => {
-  const lines = buildVerdict(hourly({}, { convective: { 4: 'high' } }) as never, NOW_MS, false)
+  const lines = buildVerdict(hourly({}, { convective: { 4: 'high' }, codes: { 4: 95 } }) as never, NOW_MS, false)
   assert.deepEqual(plain(lines), ['Riesgo alto de tormentas a las 18:00'])
   assert.equal(lines[0].tone, 'storm')
+})
+
+test('energía alta sin lluvia ni tormenta en la franja: no hay riesgo que anunciar', () => {
+  // Córdoba, 22/12/2026 a las 18:00: riesgo alto por CAPE, 0 mm, 4 % y casi despejado.
+  assert.deepEqual(verdict(hourly({}, { convective: { 4: 'high', 5: 'severe' } })), verdict(hourly()))
+  assert.deepEqual(verdict(hourly({ 4: 0.1 }, { convective: { 4: 'high' } })), verdict(hourly()))
+})
+
+test('el riesgo de tormentas lleva la hora de la primera franja que también tiene lluvia', () => {
+  const lines = verdict(hourly({ 7: 1.8 }, { convective: { 4: 'high', 5: 'high', 7: 'high' } }))
+  assert.equal(lines[0], 'Riesgo alto de tormentas a las 21:00')
+})
+
+test('sin riesgo que anunciar, las ráfagas vuelven a su línea', () => {
+  const lines = verdict(hourly({}, { gust: { 3: 55 }, convective: { 4: 'high' } }))
+  assert.ok(lines.includes('Ráfagas de hasta 55 km/h a las 17:00'))
+})
+
+test('stormRisk y slotIcon: la tarjeta dibuja la tormenta en las mismas franjas que el titular', () => {
+  const slot = (precip_mm: number | null, weather_code: number | null, convective_risk: string | null, icon = 'overcast-drizzle') =>
+    ({ precip_mm, weather_code, convective_risk, icon }) as never
+  assert.equal(stormRisk(slot(1.8, 53, 'high')), 'alto')
+  assert.equal(stormRisk(slot(1.8, 53, 'severe')), 'severo')
+  assert.equal(stormRisk(slot(0, 95, 'high')), 'alto')
+  assert.equal(stormRisk(slot(0, 1, 'high')), null)
+  assert.equal(stormRisk(slot(null, null, 'high')), null)
+  assert.equal(stormRisk(slot(1.8, 53, 'moderate')), null)
+  assert.equal(stormRisk(slot(1.8, 53, null)), null)
+
+  assert.equal(slotIcon(slot(1.8, 53, 'high')), 'thunderstorms')
+  assert.equal(slotIcon(slot(0, 1, 'high', 'clear-day')), 'clear-day')
+  assert.equal(slotIcon(slot(1.8, 53, 'low')), 'overcast-drizzle')
+  // Con código de tormenta, el servidor ya eligió el ícono (de día, de noche o con granizo).
+  assert.equal(slotIcon(slot(2, 96, 'high', 'thunderstorms-day-hail')), 'thunderstorms-day-hail')
+})
+
+test('la tarjeta usa la misma regla que el titular', () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+  assert.match(read('../src/components/clima/DayHours.tsx'), /code=\{slotIcon\(entry\)\}/)
 })
 
 test('tormenta con lluvia prevista: la tormenta encabeza y la lluvia acompaña', () => {
@@ -210,7 +251,7 @@ test('tormenta con lluvia prevista: la tormenta encabeza y la lluvia acompaña',
 })
 
 test('tormenta y llovizna posible: tampoco se dice "llovizna" bajo un riesgo alto', () => {
-  assert.deepEqual(plain(buildVerdict(hourly({}, { convective: { 4: 'severe' } }) as never, NOW_MS, true)), [
+  assert.deepEqual(plain(buildVerdict(hourly({}, { convective: { 4: 'severe' }, codes: { 4: 95 } }) as never, NOW_MS, true)), [
     'Riesgo severo de tormentas a las 18:00',
   ])
 })
@@ -230,7 +271,7 @@ test('ráfagas y tormentas: velocidad y hora son hechos', () => {
     lines[1].segments.filter((s) => s.fact).map((s) => s.text.replaceAll(NBSP, ' ')),
     ['55 km/h', '17:00'],
   )
-  const storm = buildVerdict(hourly({}, { convective: { 4: 'high' } }) as never, NOW_MS, false)
+  const storm = buildVerdict(hourly({}, { convective: { 4: 'high' }, codes: { 4: 95 } }) as never, NOW_MS, false)
   assert.deepEqual(storm[0].segments.filter((s) => s.fact).map((s) => s.text), ['18:00'])
 })
 
@@ -329,7 +370,7 @@ test('un aviso amarillo conserva la segunda línea de lluvia y el riesgo de torm
     'Antes: lluvia débil a las 15:00 · menos de 1 mm',
     AMARILLO_LINE,
   ])
-  assert.deepEqual(plain(withAlerts(hourly({}, { convective: { 4: 'high' } }), [AMARILLO])), [
+  assert.deepEqual(plain(withAlerts(hourly({}, { convective: { 4: 'high' }, codes: { 4: 95 } }), [AMARILLO])), [
     'Riesgo alto de tormentas a las 18:00',
     AMARILLO_LINE,
   ])
