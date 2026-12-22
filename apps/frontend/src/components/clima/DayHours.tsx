@@ -1,7 +1,7 @@
-import { Wind } from 'lucide-react'
+import { CloudHail, Wind } from 'lucide-react'
 import { WeatherIcon } from '@/components/ui/WeatherIcon'
 import { cn } from '@/lib/utils'
-import { hailChip } from '@/lib/granizo'
+import { HAIL_LABEL, hailChip } from '@/lib/granizo'
 import { windAbbrEs, windDirectionEs } from '@/lib/forecastRow'
 import { describeWeatherIcon } from '@/lib/weatherLabels'
 import { GUST_KMH, formatMm, isRainy } from '@/lib/weatherVerdict'
@@ -20,6 +20,12 @@ interface Props {
 }
 
 /**
+ * Renglón de lluvia o de ráfaga de una tarjeta. Está siempre, aunque quede vacío: así todas las
+ * tarjetas miden lo mismo y la tira no cambia de alto entre un día seco y uno de tormenta.
+ */
+const CARD_ROW = 'flex h-4 items-center justify-center gap-1 text-xs whitespace-nowrap'
+
+/**
  * Las horas de un día, dentro de su fila del pronóstico (se abren al tocar el día). Sin pestañas de
  * días: el día ya lo eligió la fila, así los mismos días no se repiten en la página.
  */
@@ -31,21 +37,33 @@ export function DayHours({ entries, nowMs, gustFromDeg = null }: Props) {
       </p>
     )
   }
+  const hasHail = entries.some((entry) => hailChip(entry) !== null)
   return (
-    <div
-      className="flex gap-2 py-1 overflow-x-auto"
-      style={{
-        scrollbarWidth: 'thin',
-        scrollSnapType: 'x mandatory',
-        WebkitOverflowScrolling: 'touch',
-        maskImage: 'linear-gradient(to right, black calc(100% - 32px), transparent 100%)',
-        WebkitMaskImage: 'linear-gradient(to right, black calc(100% - 32px), transparent 100%)',
-      }}
-    >
-      {entries.map((entry) => (
-        <HourCard key={entry.timestamp} entry={entry} isNow={entry.timestamp * 1000 <= nowMs} gustFromDeg={gustFromDeg} />
-      ))}
-    </div>
+    <>
+      <div
+        className="flex gap-2 py-1 overflow-x-auto"
+        style={{
+          scrollbarWidth: 'thin',
+          scrollSnapType: 'x mandatory',
+          WebkitOverflowScrolling: 'touch',
+          maskImage: 'linear-gradient(to right, black calc(100% - 32px), transparent 100%)',
+          WebkitMaskImage: 'linear-gradient(to right, black calc(100% - 32px), transparent 100%)',
+        }}
+      >
+        {entries.map((entry) => (
+          <HourCard key={entry.timestamp} entry={entry} isNow={entry.timestamp * 1000 <= nowMs} gustFromDeg={gustFromDeg} />
+        ))}
+      </div>
+      {/* Qué es el ícono de granizo, para quien lo ve. Reserva su alto también sin granizo. */}
+      <p aria-hidden="true" className="mt-1 flex h-4 items-center gap-1 text-xs" style={{ color: 'var(--color-info)' }}>
+        {hasHail && (
+          <>
+            <CloudHail size={14} strokeWidth={2} />
+            {HAIL_LABEL}
+          </>
+        )}
+      </p>
+    </>
   )
 }
 
@@ -62,13 +80,12 @@ function HourCard({ entry, isNow, gustFromDeg }: { entry: HourlyEntry; isNow: bo
     <div
       // relative: el .sr-only de adentro es absoluto; sin un ancestro posicionado dentro del
       // scroller, su posición estática (hasta 2000 px a la derecha) ensancha toda la página.
-      className="relative shrink-0 flex flex-col items-center gap-1.5 px-3 py-3 rounded-xl"
+      className="relative shrink-0 w-19 flex flex-col items-center gap-1.5 px-1 py-3 rounded-xl"
       style={{
         background: rainy ? 'rgba(90,170,216,0.1)' : 'var(--color-secondary)',
         border: isNow
           ? '1.5px solid rgba(200,168,75,0.55)'
           : rainy ? '1px solid rgba(90,170,216,0.25)' : '1px solid var(--color-border)',
-        minWidth: '64px',
         scrollSnapAlign: 'start',
       }}
     >
@@ -91,31 +108,31 @@ function HourCard({ entry, isNow, gustFromDeg }: { entry: HourlyEntry; isNow: bo
       <span className="text-sm font-semibold" style={{ color: 'var(--color-foreground)' }}>
         {entry.temp_c !== null ? `${Math.round(entry.temp_c)}°` : '—'}
       </span>
-      {rainy && (
-        <span className="text-xs whitespace-nowrap" style={{ color: 'var(--color-info)' }}>
-          <span aria-hidden="true">{formatMm(mm)}</span>
-          <span className="sr-only">Lluvia prevista, {formatMm(mm)}</span>
-        </span>
-      )}
-      {strongGust && (
-        <span className="text-xs inline-flex items-center gap-1 whitespace-nowrap" style={{ color: 'var(--color-muted-foreground)' }}>
-          <Wind size={12} strokeWidth={2} aria-hidden="true" />
-          <span aria-hidden="true">{Math.round(gust)}{gustFrom ? ` del ${gustFrom}` : ''}</span>
-          <span className="sr-only">
-            Ráfagas de {Math.round(gust)} kilómetros por hora{gustFromWords ? ` del ${gustFromWords}` : ''}
-          </span>
-        </span>
-      )}
-      {hail && (
-        <span
-          className="text-xs font-medium whitespace-nowrap rounded-full px-2 py-0.5"
-          style={{ color: 'var(--color-info)', background: 'rgba(90,170,216,0.15)' }}
-          title={hail.description}
-        >
-          <span aria-hidden="true">{hail.label}</span>
-          <span className="sr-only">{hail.description}</span>
-        </span>
-      )}
+      <span className={CARD_ROW} style={{ color: 'var(--color-info)' }}>
+        {rainy && (
+          <>
+            <span aria-hidden="true">{formatMm(mm)}</span>
+            <span className="sr-only">Lluvia prevista, {formatMm(mm)}</span>
+          </>
+        )}
+        {hail && (
+          <>
+            <CloudHail size={14} strokeWidth={2} aria-hidden="true" />
+            <span className="sr-only">{hail.description}</span>
+          </>
+        )}
+      </span>
+      <span className={CARD_ROW} style={{ color: 'var(--color-muted-foreground)' }}>
+        {strongGust && (
+          <>
+            <Wind size={12} strokeWidth={2} aria-hidden="true" />
+            <span aria-hidden="true">{Math.round(gust)}{gustFrom ? ` ${gustFrom}` : ''}</span>
+            <span className="sr-only">
+              Ráfagas de {Math.round(gust)} kilómetros por hora{gustFromWords ? ` del ${gustFromWords}` : ''}
+            </span>
+          </>
+        )}
+      </span>
     </div>
   )
 }
