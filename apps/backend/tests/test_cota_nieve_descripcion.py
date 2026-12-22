@@ -13,7 +13,7 @@ from httpx import AsyncClient
 
 from app.services.calculators import SnowLevelResult
 from tests.hourly_fixtures import make_uniform_hourly
-from tests.test_tools_router import HOURLY, _make_weather_response, _patch_hourly
+from tests.test_tools_router import _make_weather_response, _patch_hourly
 
 URL = "/api/tools/cota-de-nieve?lat=-38.0&lon=-70.0"
 RANGE_RE = re.compile(r"entre (\d+) y (\d+) msnm \(promedio (\d+) msnm\)")
@@ -95,7 +95,7 @@ async def test_every_method_and_the_average_fall_inside_the_description_range(
     async_client: AsyncClient, temp_c: float, temp_850: float, elevation_m: float
 ):
     forecast = make_uniform_hourly(temp_c=temp_c, temp_850=temp_850, elevation_m=elevation_m)
-    with patch(HOURLY, new_callable=AsyncMock, return_value=forecast), patch(
+    with patch("app.routers.tools.get_hourly_forecast_ext", new_callable=AsyncMock, return_value=forecast), patch(
         "app.routers.tools.aggregate_current",
         new_callable=AsyncMock,
         return_value=_make_weather_response(temp_c=temp_c),

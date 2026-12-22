@@ -2,7 +2,7 @@
 """Asistente 2d-2: `FuentesDeCache` arma las tres herramientas (tender, deporte y lavar el auto) SOLO con lo que está en caché.
 
 Mora tiene que decir lo mismo que la página de cada herramienta: sale de la misma cuenta (`services/herramientas.py`, 2d-1) y de
-la misma serie (best_match de 7 días, la que pidió la página: SIN la mezcla con ECMWF que usa Previsión). Sin serie, vencida o sin
+la misma serie (la que pidió la página: best_match de 7 días con ECMWF superpuesto, igual que Previsión). Sin serie, vencida o sin
 fecha de pedido no se inventa nada: esa herramienta queda sin dato y el modelo ni se llama.
 """
 from __future__ import annotations
@@ -17,6 +17,7 @@ from app.services.asistente.enrutador import Ruta, enrutar
 from app.services.asistente.hoja_datos import armar_hoja
 from app.services.asistente.modelo import ModeloFalso
 from app.services.asistente.verificador import verificar
+from app.services.openmeteo import merge_hourly_ecmwf
 from tests.asistente.test_fuentes_cache import (  # noqa: F401  (los fixtures se usan por nombre)
     AHORA,
     PEDIDO_A_LAS,
@@ -77,16 +78,17 @@ async def test_solo_se_arma_lo_que_se_pide(sin_red):
     assert not (await _obtener(["ahora", "horas"])).herramientas
 
 
-async def test_usa_la_serie_best_match_pelada_y_no_la_mezclada_con_ecmwf(sin_red):
-    """Las páginas de las herramientas nunca piden ECMWF: si Mora usara la serie de Previsión (con ECMWF superpuesto), el
-    puntaje y el motivo podrían diferir de lo que el usuario ve en la página."""
+async def test_usa_la_serie_mezclada_con_ecmwf_como_las_paginas(sin_red):
+    """Las páginas de las herramientas muestran la lluvia de ECMWF, igual que Previsión: Mora también."""
     base = _serie_con()  # sin lluvia
+    ecmwf = _serie_con(precipitations={h: 6.0 for h in range(12, 18)})  # ECMWF dice que llueve fuerte
     await _sembrar(base)
-    await _sembrar(_serie_con(precipitations={h: 6.0 for h in range(12, 18)}), ecmwf=True)  # ECMWF dice que llueve fuerte
+    await _sembrar(ecmwf, ecmwf=True)
+    mezclada = merge_hourly_ecmwf(base, ecmwf)
     f = await _obtener(["herramienta:tender", "herramienta:deporte"])
-    assert f.herramientas["tender"] == herramientas.tender_ropa(base, AHORA)
-    assert f.herramientas["tender"].precip == 0.0  # la lluvia de ECMWF no entra
-    assert f.herramientas["deporte"] == herramientas.hacer_deporte(base, AHORA)
+    assert f.herramientas["tender"] == herramientas.tender_ropa(mezclada, AHORA)
+    assert f.herramientas["tender"].precip > 0.0  # la lluvia de ECMWF entra
+    assert f.herramientas["deporte"] == herramientas.hacer_deporte(mezclada, AHORA)
 
 
 async def test_la_edad_del_pronostico_incluye_la_serie_de_las_herramientas(sin_red):

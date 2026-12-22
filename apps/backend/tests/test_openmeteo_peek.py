@@ -91,10 +91,10 @@ def test_los_siete_dias_de_previsión_tienen_una_sola_definicion():
     """Si Previsión pasara a otra cantidad de días, el asistente se quedaría sin dato en silencio."""
     import app.routers.tools as tools
     import app.routers.weather as weather
-    import app.services.fire_danger as fire_danger
+    import app.services.hourly_series as hourly_series
 
     assert om_module.DASHBOARD_HOURLY_DAYS == 7
-    assert tools._FORECAST_DAYS == fire_danger._FORECAST_DAYS == weather.DASHBOARD_HOURLY_DAYS == 7
+    assert tools.DASHBOARD_HOURLY_DAYS == hourly_series.DASHBOARD_HOURLY_DAYS == weather.DASHBOARD_HOURLY_DAYS == 7
 
 
 async def test_lo_que_trae_una_herramienta_lo_encuentra_el_asistente(async_client, install, fresh_rate_limit):  # noqa: F811
@@ -102,4 +102,5 @@ async def test_lo_que_trae_una_herramienta_lo_encuentra_el_asistente(async_clien
     respuesta = await async_client.get(f"/api/tools/tender-ropa?lat={LAT}&lon={LON}")
     assert respuesta.status_code == 200
     assert om_module.peek_hourly_forecast_ext(LAT, LON) is not None
-    assert len(fuente.calls) == 1
+    assert om_module.peek_hourly_forecast_ecmwf(LAT, LON) is not None
+    assert len(fuente.calls) == 2  # best_match and ECMWF, the same two entries the dashboard uses

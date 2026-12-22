@@ -13,7 +13,7 @@ from httpx import AsyncClient
 
 from tests.hourly_fixtures import make_uniform_hourly
 
-HOURLY = "app.routers.tools.get_hourly_forecast_ext"
+HOURLY = "app.routers.tools.get_hourly_series"
 URL = "/api/tools/tender-ropa/forecast?lat=-34.6&lon=-58.4"
 
 

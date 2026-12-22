@@ -27,7 +27,7 @@ from app.services.fire_danger import (
 )
 from tests.hourly_fixtures import AR, make_hourly
 
-OPEN_METEO = "app.services.fire_danger.get_hourly_forecast_ext"
+OPEN_METEO = "app.services.fire_danger.get_hourly_series"
 
 
 # ---------------------------------------------------------------------------
@@ -277,7 +277,7 @@ class TestGetFireDanger:
         with patch(OPEN_METEO, new_callable=AsyncMock, return_value=make_hourly(168)) as open_meteo:
             entries = await get_fire_danger(-34.6, -58.4)
 
-        open_meteo.assert_awaited_once_with(-34.6, -58.4, days=7)
+        open_meteo.assert_awaited_once_with(-34.6, -58.4)
         assert len(entries) == 168
         assert all(isinstance(e, FireDangerEntry) for e in entries)
 

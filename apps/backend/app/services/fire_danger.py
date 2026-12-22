@@ -16,13 +16,11 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from app.services.hourly_series import get_hourly_series
 from app.services.hourly_slots import at, window
-from app.services.openmeteo import DASHBOARD_HOURLY_DAYS, HourlyForecastExt, get_hourly_forecast_ext
+from app.services.openmeteo import HourlyForecastExt
 
 logger = logging.getLogger(__name__)
-
-# Serie de 7 días: la misma que pide el dashboard, así comparten caché.
-_FORECAST_DAYS = DASHBOARD_HOURLY_DAYS
 
 # ---------------------------------------------------------------------------
 # Tipos de datos
@@ -145,7 +143,7 @@ async def get_fire_danger(lat: float, lon: float) -> list[FireDangerEntry]:
     Pronóstico horario de riesgo de incendio a 7 días, estimado con la serie de Open-Meteo.
     Lista vacía si Open-Meteo no respondió (el router lo informa como 503).
     """
-    om = await get_hourly_forecast_ext(lat, lon, days=_FORECAST_DAYS)
+    om = await get_hourly_series(lat, lon)
     if om is None:
         logger.warning("fire_danger: sin serie horaria de Open-Meteo para (%.4f, %.4f)", lat, lon)
         return []

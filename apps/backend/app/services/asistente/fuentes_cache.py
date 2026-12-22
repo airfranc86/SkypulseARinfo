@@ -20,7 +20,7 @@ De dónde sale cada número, para que coincida con lo que el usuario ve en la p�
 `generado_en` es la hora de pedido más vieja de los datos usados, así la hoja puede decir "el pronóstico es de hace N h".
 Una serie sin fecha de pedido no se usa: sin saber cuán vieja es no se puede avisar.
 - `herramienta:tender`, `herramienta:deporte` y `herramienta:lavar_auto`: la misma cuenta que la página (`services/herramientas.py`)
-  sobre la serie best_match de 7 días SIN la mezcla con ECMWF, que es la que piden esas páginas (`herramientas_de_mora.py`); una
+  sobre la serie best_match de 7 días con ECMWF superpuesto (la de `horas`), que es la que piden esas páginas (`herramientas_de_mora.py`); una
   serie que ya terminó, sin fecha de pedido o que no tiene el día de hoy deja esa herramienta sin dato.
 - `glosario`: el dato estático de `glosario.py` (no mira ninguna caché ni hace red); la hoja filtra por los términos pedidos.
 - `niebla`: las mismas fuentes y reglas que la página de Niebla (`services/niebla.py`) leídas de la caché: el METAR del aeropuerto
@@ -164,7 +164,7 @@ class FuentesDeCache:
     async def obtener(self, bloques: tuple[str, ...], *, lat: float, lon: float, ahora_utc: datetime) -> Fuentes:
         pedidos = set(bloques)
         campos: dict[str, Any] = {}
-        necesita_serie = bool(pedidos & (_BLOQUES_DE_LA_SERIE | {"ahora"}))
+        necesita_serie = bool(pedidos & (_BLOQUES_DE_LA_SERIE | _BLOQUES_DE_HERRAMIENTA | {"ahora"}))
         serie = _serie_del_dashboard(lat, lon) if necesita_serie else None
         actual = peek_current(lat, lon) if pedidos & _BLOQUES_DE_AHORA else None
         ahora = _condiciones_de_ahora(actual, serie, ahora_utc) if pedidos & _BLOQUES_DE_AHORA else None
@@ -180,9 +180,7 @@ class FuentesDeCache:
             campos["cota_nieve"] = _cota_de_nieve(ahora, serie, ahora_utc)
         if "avisos" in pedidos:
             campos["avisos"] = _avisos(lat, lon, ahora_utc)
-        # Las herramientas usan la serie best_match PELADA (la de sus páginas), no la mezclada con ECMWF de `serie`.
-        serie_herramientas = peek_hourly_forecast_ext(lat, lon) if pedidos & _BLOQUES_DE_HERRAMIENTA else None
-        herramientas_armadas = armar_herramientas(serie_herramientas, ahora_utc, pedidos)
+        herramientas_armadas = armar_herramientas(serie, ahora_utc, pedidos)
         if herramientas_armadas:
             campos["herramientas"] = herramientas_armadas
         if "niebla" in pedidos:
@@ -198,7 +196,6 @@ class FuentesDeCache:
         usados = [
             serie.fetched_at if serie is not None else None,
             actual.fetched_at if actual is not None else None,
-            serie_herramientas.fetched_at if herramientas_armadas and serie_herramientas is not None else None,
         ]
         campos["generado_en"] = oldest_forecast_fetched_at(*usados)
         return Fuentes(**campos)

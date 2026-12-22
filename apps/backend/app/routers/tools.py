@@ -2,7 +2,8 @@
 
 Fuentes:
     1. SMN — observación actual (a través de `aggregate_current`).
-    2. Open-Meteo — pronóstico horario (serie de 7 días, best_match): la misma que usa el dashboard.
+    2. Open-Meteo — pronóstico horario de 7 días (`services/hourly_series.py`): la misma serie que usa el
+       dashboard, con la lluvia, el viento, el código de tiempo y el CAPE de ECMWF.
 
 Windy ya no interviene: la key del plan Testing "returns randomly shuffled and slightly modified
 data" (ver https://api.windy.com/point-forecast/pricing), así que sus datos no se le muestran al
@@ -31,6 +32,7 @@ from app.schemas.tools import (
     ToolResult,
 )
 from app.services import calculators, herramientas
+from app.services.hourly_series import get_hourly_series
 from app.services.hourly_slots import current_temp_850
 from app.services.openmeteo import DASHBOARD_HOURLY_DAYS, HourlyForecastExt, get_hourly_forecast_ext
 from app.services.tools_builder import daily_aggregates
@@ -40,9 +42,6 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# Serie de 7 días: la misma que pide el dashboard, así comparten caché.
-_FORECAST_DAYS = DASHBOARD_HOURLY_DAYS
-
 # ---------------------------------------------------------------------------
 # Helpers internos
 # ---------------------------------------------------------------------------
@@ -50,7 +49,7 @@ _FORECAST_DAYS = DASHBOARD_HOURLY_DAYS
 
 async def _hourly_or_503(lat: float, lon: float) -> HourlyForecastExt:
     """La serie horaria de Open-Meteo; 503 si no llegó o vino vacía."""
-    om = await get_hourly_forecast_ext(lat, lon, days=_FORECAST_DAYS)
+    om = await get_hourly_series(lat, lon)
     if om is None or not om.timestamps:
         raise HTTPException(status_code=503, detail="forecast_unavailable")
     return om
@@ -151,8 +150,9 @@ async def get_cota_de_nieve(
     if weather.temp_c is None:
         raise HTTPException(status_code=503, detail="weather_unavailable")
 
-    # 2. Temperatura en 850 hPa de la hora en curso y altitud del punto, de Open-Meteo
-    om = await get_hourly_forecast_ext(lat, lon, days=_FORECAST_DAYS)
+    # 2. Temperatura en 850 hPa de la hora en curso y altitud del punto: siempre de best_match, así que
+    #    no hace falta el pedido a ECMWF.
+    om = await get_hourly_forecast_ext(lat, lon, days=DASHBOARD_HOURLY_DAYS)
     temp_850_hpa = current_temp_850(om, datetime.now(timezone.utc))
     source = SOURCE_OPENMETEO_FORECAST if temp_850_hpa is not None else SOURCE_UNAVAILABLE
 

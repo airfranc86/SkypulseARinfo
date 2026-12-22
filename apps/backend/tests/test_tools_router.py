@@ -13,7 +13,6 @@ from httpx import AsyncClient
 from app.schemas.weather import SourceMeta, WeatherCurrentResponse
 from tests.hourly_fixtures import make_uniform_hourly
 
-HOURLY = "app.routers.tools.get_hourly_forecast_ext"
 
 
 # ---------------------------------------------------------------------------
@@ -50,7 +49,12 @@ def _make_weather_response(
 
 
 def _patch_hourly(forecast):
-    return patch(HOURLY, new_callable=AsyncMock, return_value=forecast)
+    """The series of every tool, and the plain best_match one the snow level reads."""
+    return patch.multiple(
+        "app.routers.tools",
+        get_hourly_series=AsyncMock(return_value=forecast),
+        get_hourly_forecast_ext=AsyncMock(return_value=forecast),
+    )
 
 
 # ---------------------------------------------------------------------------

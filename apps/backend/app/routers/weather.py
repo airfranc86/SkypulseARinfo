@@ -9,7 +9,8 @@ Fuentes del dashboard:
        probabilidad, ráfagas, CAPE, 850 hPa, weather_code, uv, sunrise/sunset). El horario sale de
        best_match con la lluvia, el viento (velocidad, ráfagas, dirección), el weather_code y el CAPE
        superpuestos desde ECMWF, igual que las filas de 7 días (FRA-363); si ECMWF falla, queda
-       best_match solo. Las herramientas no pasan por esa superposición.
+       best_match solo. Las herramientas y el riesgo de incendios leen la misma mezcla
+       (services/hourly_series.py).
     Windy ya no es fuente de nada: la key del plan Testing devolvía los datos mezclados al azar (ver
     CLAUDE.md). Si Open-Meteo diario falla no hay pronóstico: se responde 503 en vez de mostrar datos
     que no son.
@@ -48,13 +49,13 @@ from app.services.dashboard_builder import (
 from app.services.metar_observation import MetarSelection, get_nearest_metar_observation
 from app.services.hourly_slots import at, current_temp_850
 from app.services.weather_aggregator import aggregate_current
+from app.services.hourly_series import overlay_ecmwf
 from app.services.openmeteo import (
     DASHBOARD_HOURLY_DAYS,
     get_current as get_openmeteo_current,
     get_multi_model_daily,
     get_hourly_forecast_ecmwf,
     get_hourly_forecast_ext,
-    merge_hourly_ecmwf,
     oldest_forecast_fetched_at,
     DailyForecastDataExt,
     HourlyForecastExt,
@@ -158,7 +159,7 @@ async def get_dashboard(
 
     # Serie horaria del dashboard: best_match con ECMWF encima. Todo lo que sigue la consume ya mezclada
     # (tira, lluvia de hoy, riesgo convectivo, lluvia actual del METAR, 850 hPa).
-    om_hourly_data: HourlyForecastExt | None = _dashboard_hourly(
+    om_hourly_data: HourlyForecastExt | None = overlay_ecmwf(
         om_hourly if not isinstance(om_hourly, Exception) else None,
         om_hourly_ecmwf,
     )
@@ -392,33 +393,6 @@ async def get_dashboard(
 # ---------------------------------------------------------------------------
 # Helpers privados
 # ---------------------------------------------------------------------------
-
-def _dashboard_hourly(
-    base: HourlyForecastExt | None,
-    ecmwf: HourlyForecastExt | BaseException | None,
-) -> HourlyForecastExt | None:
-    """La serie horaria del dashboard: `base` (best_match) con los campos de ECMWF superpuestos.
-
-    Sin ECMWF (None, excepción, o una mezcla que falle) devuelve `base` tal cual: el dashboard se
-    comporta como antes de FRA-363. Ese respaldo se registra y se cuenta (sin datos del usuario).
-    Sin `base` no hay serie: no se arma una solo con ECMWF.
-    """
-    if base is None:
-        return None
-    if isinstance(ecmwf, Exception):
-        reason = "error"
-    elif ecmwf is None:
-        reason = "unavailable"
-    else:
-        try:
-            return merge_hourly_ecmwf(base, ecmwf)
-        except Exception as exc:
-            logger.warning("merge_hourly_ecmwf falló en /dashboard: %r", exc)
-            reason = "merge_error"
-    logger.info("dashboard_hourly_ecmwf_fallback reason=%s", reason)
-    usage_counter.record("open_meteo_hourly_ecmwf_fallback")
-    return base
-
 
 def _today_index(dates: list[str], now: datetime) -> int:
     """Índice de hoy (hora argentina) en las fechas ISO del pronóstico diario; 0 si no aparece."""

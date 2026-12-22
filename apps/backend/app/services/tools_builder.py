@@ -9,7 +9,7 @@ https://api.windy.com/point-forecast/pricing).
   las próximas horas (lluvia acumulada, CAPE máximo, primer código de tormenta).
 - `slot_scores`: el puntaje de cada franja de 3 h de la tira.
 - `daily_aggregates`: un día por fecha local a partir de las horas, para los pronósticos de varios días.
-  Los totales salen de la misma serie de la tira (best_match) y pueden diferir del consenso de dos
+  Los totales salen de la misma serie de la tira (`hourly_series.py`) y pueden diferir del consenso de dos
   modelos de las tarjetas de 7 días de Previsión.
 """
 from __future__ import annotations

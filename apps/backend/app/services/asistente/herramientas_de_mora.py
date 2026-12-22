@@ -2,8 +2,8 @@
 
 Mora tiene que decir lo mismo que la página de cada herramienta, así que acá no hay cuentas propias: `tender_ropa`,
 `hacer_deporte` y `lavar_coche_dias` son las de `services/herramientas.py` (las mismas que usa el router) y la serie es la
-MISMA que pide esa página: best_match de 7 días, SIN la mezcla con ECMWF que usa Previsión (por eso no sale de
-`_serie_del_dashboard` de `fuentes_cache.py`).
+MISMA que pide esa página: la de Previsión, best_match de 7 días con ECMWF superpuesto
+(`_serie_del_dashboard` de `fuentes_cache.py`).
 
 Funciones puras: reciben la serie ya leída de la caché y la hora; no hacen red. Una serie que ya terminó (todas sus horas
 quedaron atrás) no se usa: describiría un tiempo que pasó. Lo que no se puede armar no se inventa: esa herramienta queda

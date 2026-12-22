@@ -3,8 +3,8 @@
 Antes el armado de estas tres respuestas vivía dentro de `routers/tools.py`. Está acá para que el router y el asistente
 de Mora usen UNA sola cuenta: el puntaje, el motivo y la mejor franja de la página y los de Mora no pueden diferir.
 
-Son funciones puras: reciben la serie horaria de Open-Meteo ya obtenida (`HourlyForecastExt`, best_match de 7 días: la
-misma que pide el dashboard) y, cuando hace falta, la hora actual. No hacen red ni leen el reloj: quien las llama pone
+Son funciones puras: reciben la serie horaria de Open-Meteo ya obtenida (`HourlyForecastExt`, de `hourly_series.py`: la
+misma que usa el dashboard) y, cuando hace falta, la hora actual. No hacen red ni leen el reloj: quien las llama pone
 `now`. Los puntajes salen de `calculators`; las franjas y los agregados diarios, de `tools_builder` y `hourly_slots`.
 """
 from __future__ import annotations
