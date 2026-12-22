@@ -71,6 +71,26 @@ export function isRainy(entry: HourlyEntry): boolean {
   return (entry.precip_mm ?? 0) > RAIN_MM
 }
 
+/** Códigos WMO de tormenta y granizo: el mismo conjunto que `_STORM_WMO_CODES` del backend. */
+const STORM_WMO_CODES: ReadonlyArray<number | null> = [95, 96, 99]
+
+const hasStormCode = (entry: HourlyEntry): boolean => STORM_WMO_CODES.includes(entry.weather_code)
+
+/**
+ * Riesgo de tormentas de una franja, o null. `convective_risk` mide solo la energía disponible (CAPE):
+ * sin lluvia ni tormenta prevista en la misma franja no hay nada que anunciar.
+ */
+export function stormRisk(entry: HourlyEntry): 'alto' | 'severo' | null {
+  if (!isRainy(entry) && !hasStormCode(entry)) return null
+  if (entry.convective_risk === 'severe') return 'severo'
+  return entry.convective_risk === 'high' ? 'alto' : null
+}
+
+/** Ícono de la tarjeta de una franja: la tormenta, también cuando el titular la anuncia por riesgo. */
+export function slotIcon(entry: HourlyEntry): string {
+  return stormRisk(entry) !== null && !hasStormCode(entry) ? 'thunderstorms' : entry.icon
+}
+
 /** Clase de intensidad de una lluvia de `mmPerHour` mm/h. */
 export function rainIntensity(mmPerHour: number): RainIntensity {
   if (mmPerHour > MODERATE_RAIN_MAX_MM_H) return 'fuerte'
@@ -241,7 +261,7 @@ function keepTogether(text: string): string {
  *    no se repiten acá (quedan en el bloque del SMN).
  * 1b. Sin críticos, los avisos amarillos no ocultan nada: manda nuestro pronóstico y el amarillo va
  *    al final, como una sola línea secundaria de contexto.
- * 2. Sin aviso, un riesgo alto o severo de tormentas encabeza; la lluvia prevista lo acompaña, pero
+ * 2. Sin aviso, un riesgo alto o severo de tormentas (ver `stormRisk`) encabeza; la lluvia prevista lo acompaña, pero
  *    no se le pone debajo un "sin lluvia" ni un "llovizna posible".
  * 3. Sin nada de eso, la lluvia: el titular es el tramo más fuerte (una llovizna previa no puede
  *    tapar un chaparrón posterior) y una segunda línea nombra al siguiente.
@@ -276,7 +296,7 @@ export function buildVerdict(
 
   const lines: VerdictLine[] = [...criticalLines]
 
-  const storm = ahead.find((entry) => entry.convective_risk === 'high' || entry.convective_risk === 'severe')
+  const storm = ahead.find((entry) => stormRisk(entry) !== null)
   if (storm) lines.push(stormLine(storm, baseDate))
 
   // Con un aviso crítico no hay línea de lluvia (ver arriba).
@@ -294,8 +314,7 @@ export function buildVerdict(
 
 /** "Riesgo alto|severo de tormentas [mañana] a las 17:00", del modelo. */
 function stormLine(storm: HourlyEntry, baseDate: string): VerdictLine {
-  const level = storm.convective_risk === 'severe' ? 'severo' : 'alto'
-  return line('storm', `Riesgo ${level} de tormentas${dayPrefix(storm.date, baseDate)} a las${NBSP}`, fact(storm.hour_label))
+  return line('storm', `Riesgo ${stormRisk(storm)} de tormentas${dayPrefix(storm.date, baseDate)} a las${NBSP}`, fact(storm.hour_label))
 }
 
 /** El aviso habla de tormentas o lluvias: lo que el "sin lluvia" del modelo no puede desmentir en silencio. */

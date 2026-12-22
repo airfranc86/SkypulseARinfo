@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 import { HAIL_LABEL, hailChip } from '@/lib/granizo'
 import { windAbbrEs, windDirectionEs } from '@/lib/forecastRow'
 import { describeWeatherIcon } from '@/lib/weatherLabels'
-import { GUST_KMH, formatMm, isRainy } from '@/lib/weatherVerdict'
+import { GUST_KMH, formatMm, isRainy, slotIcon, stormRisk } from '@/lib/weatherVerdict'
 import type { HourlyEntry } from '@/lib/api'
 
 interface Props {
@@ -77,6 +77,7 @@ function HourCard({ entry, isNow, gustFromDeg }: { entry: HourlyEntry; isNow: bo
   const gust = entry.wind_gusts_kmh
   const strongGust = gust !== null && gust !== undefined && gust > GUST_KMH
   const hail = hailChip(entry)
+  const storm = stormRisk(entry)
   const gustFrom = windAbbrEs(gustFromDeg)
   const gustFromWords = windDirectionEs(gustFromDeg)
 
@@ -103,11 +104,11 @@ function HourCard({ entry, isNow, gustFromDeg }: { entry: HourlyEntry; isNow: bo
         {isNow && <span className="sr-only"> (hora en curso)</span>}
       </span>
       <WeatherIcon
-        code={entry.icon}
+        code={slotIcon(entry)}
         size={36}
         isDay={entry.is_day}
         glow
-        label={describeWeatherIcon(entry.icon) ?? undefined}
+        label={storm ? `Riesgo ${storm} de tormentas` : (describeWeatherIcon(entry.icon) ?? undefined)}
       />
       <span className="text-sm font-semibold" style={{ color: 'var(--color-foreground)' }}>
         {entry.temp_c !== null ? `${Math.round(entry.temp_c)}°` : '—'}
