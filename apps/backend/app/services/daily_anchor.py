@@ -12,6 +12,7 @@ Product rules (decided by the product owner in FRA-116 / FRA-322):
 - The amount of a day is uncertain when the two models are at least 10 mm apart and one gives at
   least double the other: the day carries both amounts (`rain_disagreement`). In 90 days and 16
   cities, forecasts 3 days ahead: 9 % of the days.
+- Today's rain probability is the highest of the hours that are left (`with_remaining_rain_probability`).
 - A rain or drizzle code with no rain (<= 0.9 mm) shows a sky icon by cloud cover instead.
 - Days 5 to 7 are a trend and show the rain probability in bands.
 - `model=gfs|ecmwf` makes the row use that model's own values.
@@ -23,6 +24,7 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from datetime import datetime, timedelta, timezone
 from typing import TypeVar
 
 from app.schemas.weather import (
@@ -31,6 +33,7 @@ from app.schemas.weather import (
     RainBand,
     RainDisagreementSchema,
 )
+from app.services.hourly_slots import HOUR_S
 from app.services.openmeteo import (
     RAIN_VOTE_THRESHOLD_MM,
     DailyForecastDataExt,
@@ -69,6 +72,8 @@ def mean_temp(values: Iterable[float | None]) -> int | None:
     present = [v for v in values if v is not None]
     return round_half_up(sum(present) / len(present)) if present else None
 
+
+_AR_TZ = timezone(timedelta(hours=-3))
 
 # The amount of a day is uncertain from this gap (mm) and this ratio between the two models.
 UNCERTAIN_GAP_MM = 10.0
@@ -173,6 +178,37 @@ def with_calendar_day_rain(
     return replace(
         daily_multi, models={**daily_multi.models, ECMWF_KEY: replace(ecmwf, precip_sum=precip_sum)}
     )
+
+
+def with_remaining_rain_probability(
+    daily_multi: MultiModelDailyData, hourly: HourlyForecastExt | None, now: datetime
+) -> MultiModelDailyData:
+    """`daily_multi` with today's rain probability capped at the highest of the hours that are left.
+
+    Open-Meteo's daily probability is the peak of the 24 hours: a storm at 02:00 kept "83 %" on the row
+    all day. An hour counts until it ends. The daily value only goes down, so a day without hourly
+    probabilities, or a different hourly source, cannot raise it. Returns new objects.
+    """
+    if hourly is None:
+        return daily_multi
+    today = now.astimezone(_AR_TZ).date().isoformat()
+    left = [
+        prob
+        for stamp, date_str, prob in zip(hourly.timestamps, hourly.dates, hourly.precip_probs)
+        if date_str == today and stamp + HOUR_S > now.timestamp() and prob is not None
+    ]
+    if not left:
+        return daily_multi
+    peak = max(left)
+
+    def capped(data: DailyForecastDataExt) -> DailyForecastDataExt:
+        probs = [
+            min(prob, peak) if day == today and prob is not None else prob
+            for day, prob in zip(data.dates, data.precip_prob_max)
+        ]
+        return replace(data, precip_prob_max=probs)
+
+    return replace(daily_multi, models={name: capped(data) for name, data in daily_multi.models.items()})
 
 
 # ---------------------------------------------------------------------------

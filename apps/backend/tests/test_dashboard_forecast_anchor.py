@@ -15,7 +15,7 @@ from httpx import AsyncClient
 
 from app.core.rate_limit import limiter
 from app.services.dashboard_builder import build_7d_forecast, build_hourly_schema
-from app.services.daily_anchor import ECMWF_KEY, GFS_KEY, with_calendar_day_rain
+from app.services.daily_anchor import ECMWF_KEY, GFS_KEY, with_calendar_day_rain, with_remaining_rain_probability
 from app.services.openmeteo import DailyForecastDataExt, MultiModelDailyData
 from tests.test_daily_anchor import _om
 from tests.hourly_fixtures import AR, make_hourly
@@ -305,3 +305,67 @@ def test_a_dry_slot_shows_the_sky_instead_of_drizzle(mm, code, cloud, hour, icon
 
     assert slot.icon == icon
     assert slot.weather_code == code
+
+
+# ---------------------------------------------------------------------------
+# Today's rain probability: only the hours that are left
+# ---------------------------------------------------------------------------
+
+def _today_prob(probs: dict, hour: int, daily: float | None = 83.0, minute: int = 0):
+    multi = _multi(_om(precip_prob=daily), _om(precip_prob=daily, code=63))
+    hourly = make_hourly(48, start=_DAY0, precip_probs=probs)
+    capped = with_remaining_rain_probability(multi, hourly, _DAY0.replace(hour=hour, minute=minute))
+    return multi, build_7d_forecast(capped, snow_level_m=None)
+
+
+@pytest.mark.parametrize(
+    ("hour", "minute", "expected"),
+    [
+        (0, 0, 83.0),     # the peak is still ahead
+        (2, 30, 83.0),    # the value of 02:00 covers until then; half an hour later it is still "now"
+        (3, 0, 40.0),     # the peak has passed
+        (9, 0, 12.0),
+        (23, 30, 5.0),    # the last hour of the day is what is left
+    ],
+)
+def test_today_takes_the_highest_probability_of_the_hours_left(hour, minute, expected) -> None:
+    probs = {2: 83.0, 8: 40.0, 15: 12.0, 23: 5.0, 24 + 1: 90.0}
+
+    multi, (today, tomorrow, *_) = _today_prob(probs, hour, minute=minute)
+
+    assert today.precip_prob == today.models.ecmwf.precip_prob == today.models.gfs.precip_prob == expected
+    assert tomorrow.precip_prob == 83.0                                   # other days keep the daily value
+    assert multi.models[ECMWF_KEY].precip_prob_max == [83.0] * _N         # the cached object is not modified
+
+
+@pytest.mark.parametrize(
+    ("probs", "daily", "expected"),
+    [
+        ({15: 90.0}, 60.0, 60.0),                        # the hourly series never raises the daily value
+        ({i: None for i in range(48)}, 83.0, 83.0),      # no hourly probability: the daily one stays
+        ({15: 40.0}, None, None),                        # no daily probability: nothing is invented
+    ],
+)
+def test_today_probability_only_goes_down(probs, daily, expected) -> None:
+    _, (today, *_rest) = _today_prob(probs, 9, daily=daily)
+
+    assert today.precip_prob == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+async def test_dashboard_serves_the_probability_of_the_hours_left(async_client: AsyncClient) -> None:
+    class _At9(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return _DAY0.replace(hour=9).astimezone(tz)
+
+    hourly = make_hourly(48, start=_DAY0, precip_probs={2: 83.0, 15: 40.0})
+    with (
+        patch("app.routers.weather.datetime", _At9),
+        patch(f"{__name__}._hourly", return_value=hourly),
+    ):
+        data = (await _get(async_client, _multi(_om(precip_prob=83.0), _om(precip_prob=83.0)))).json()
+
+    today, tomorrow, *_ = data["forecast_7d"]
+    assert (today["precip_prob"], tomorrow["precip_prob"]) == (40.0, 83.0)
