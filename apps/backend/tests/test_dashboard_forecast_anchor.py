@@ -14,7 +14,7 @@ import pytest
 from httpx import AsyncClient
 
 from app.core.rate_limit import limiter
-from app.services.dashboard_builder import build_7d_forecast
+from app.services.dashboard_builder import build_7d_forecast, build_hourly_schema
 from app.services.daily_anchor import ECMWF_KEY, GFS_KEY, with_calendar_day_rain
 from app.services.openmeteo import DailyForecastDataExt, MultiModelDailyData
 from tests.test_daily_anchor import _om
@@ -275,3 +275,32 @@ def test_without_the_ecmwf_daily_model_nothing_changes() -> None:
     multi = _multi(_om(precip_sum=2.0), None)
 
     assert with_calendar_day_rain(multi, _ecmwf_rain(precipitations={3: 5.0})) == multi
+
+
+# ---------------------------------------------------------------------------
+# Icon of an hour slot: no drizzle drawn when the strip shows no rain
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    ("mm", "code", "cloud", "hour", "icon"),
+    [
+        (0.09, 51, 90.0, 15, "overcast"),                  # the reported case: drizzle without millimetres
+        (0.1, 51, 40.0, 15, "partly-cloudy-day"),          # 0.1 is not shown as rain
+        (0.09, 51, 10.0, 0, "clear-night"),
+        (0.09, 51, 40.0, 0, "partly-cloudy-night"),
+        (0.11, 51, 90.0, 15, "overcast-drizzle"),          # shown as "< 1 mm"
+        (0.0, 95, 90.0, 15, "thunderstorms"),              # a storm keeps its icon
+        (0.0, 71, 90.0, 15, "partly-cloudy-day-snow"),     # and so does snow
+        (None, 51, 90.0, 15, "overcast-drizzle"),          # without an amount nothing is ruled out
+    ],
+)
+def test_a_dry_slot_shows_the_sky_instead_of_drizzle(mm, code, cloud, hour, icon) -> None:
+    rain = {hour: mm} if mm is not None else {i: None for i in range(24)}
+    series = make_hourly(
+        24, start=_DAY0, precipitations=rain, weather_codes={hour: code}, cloud_covers={hour: cloud}
+    )
+
+    slot = next(e for e in build_hourly_schema(series).entries if e.hour_label == f"{hour:02d}:00")
+
+    assert slot.icon == icon
+    assert slot.weather_code == code

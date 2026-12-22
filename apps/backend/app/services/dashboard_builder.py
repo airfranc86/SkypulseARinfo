@@ -25,8 +25,14 @@ from app.schemas.weather import (
     WeatherCurrentResponse,
 )
 from app.services.calculators import compute_convective_risk, compute_sensacion_termica
-from app.services.daily_anchor import compute_day, select_models
+from app.services.daily_anchor import (
+    compute_day,
+    is_rain_or_drizzle_code,
+    select_models,
+    sky_icon_from_cloud_cover,
+)
 from app.services.hourly_slots import (
+    Slot,
     at,
     nearest_hour_index,
     next_hour_index,
@@ -58,6 +64,9 @@ _MONTHS_ES = [
 # "Lluvia esperada hoy" mira las próximas 24 h (8 franjas) y el riesgo de llovizna, las próximas 12 h (4).
 _RAIN_HORIZON_SLOTS = 8
 _DRIZZLE_SLOTS = 4
+
+# Hasta estos mm una franja no muestra lluvia. El frontend usa el mismo valor (RAIN_MM, weatherVerdict.ts).
+_RAIN_SHOWN_ABOVE_MM = 0.1
 
 # Confianza obsoleta (FRA-322): el schema todavía la trae, constante, hasta que el frontend deje de leerla.
 _DEPRECATED_CONFIDENCE_PCT = 100.0
@@ -193,7 +202,7 @@ def build_rain_forecast(
     next_precip = [s.precip_mm or 0.0 for s in slots]
     next_hours = [s.hour_label for s in slots]
 
-    has_rain = any(p > 0.1 for p in next_precip)
+    has_rain = any(p > _RAIN_SHOWN_ABOVE_MM for p in next_precip)
 
     # Mejor franja seca consecutiva
     best_start: int | None = None
@@ -293,6 +302,14 @@ def build_rain_forecast(
 # Tira horaria
 # ---------------------------------------------------------------------------
 
+def _slot_icon(slot: Slot) -> str:
+    """Ícono de la franja. Con código de lluvia o llovizna pero sin milímetros a la vista, el cielo."""
+    dry = slot.precip_mm is not None and slot.precip_mm <= _RAIN_SHOWN_ABOVE_MM
+    if dry and is_rain_or_drizzle_code(slot.weather_code):
+        return sky_icon_from_cloud_cover(slot.weather_cloud_cover, slot.is_day)
+    return describe_wmo(slot.weather_code, slot.is_day, slot.weather_cloud_cover)[1]
+
+
 def build_hourly_schema(om_hourly: HourlyForecastExt | None) -> HourlyConsensusSchema:
     """
     Construye HourlyConsensusSchema desde la serie horaria de Open-Meteo, en franjas de 3 h.
@@ -314,7 +331,7 @@ def build_hourly_schema(om_hourly: HourlyForecastExt | None) -> HourlyConsensusS
             precip_mm=s.precip_mm,
             precip_prob=s.precip_prob,
             weather_code=s.weather_code,
-            icon=describe_wmo(s.weather_code, s.is_day, s.weather_cloud_cover)[1],
+            icon=_slot_icon(s),
             is_day=s.is_day,
             # Sin CAPE no se finge un cielo tranquilo (compute_convective_risk(None) daría "low").
             convective_risk=compute_convective_risk(s.cape_j_kg) if s.cape_j_kg is not None else None,

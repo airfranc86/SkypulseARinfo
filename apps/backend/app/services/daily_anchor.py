@@ -89,7 +89,7 @@ def is_rain_or_drizzle_code(code: int | None) -> bool:
     return code is not None and (51 <= code <= 57 or 61 <= code <= 67 or 80 <= code <= 82)
 
 
-def sky_icon_from_cloud_cover(cloud_cover_pct: float | None) -> str:
+def sky_icon_from_cloud_cover(cloud_cover_pct: float | None, is_day: bool = True) -> str:
     """Rainless sky icon by mean cloud cover (borders: `CLEAR_BELOW_PCT`, `PARTLY_UP_TO_PCT`).
 
     Without the datum: overcast.
@@ -97,9 +97,9 @@ def sky_icon_from_cloud_cover(cloud_cover_pct: float | None) -> str:
     if cloud_cover_pct is None:
         return "overcast"
     if cloud_cover_pct < CLEAR_BELOW_PCT:
-        return "clear-day"
+        return "clear-day" if is_day else "clear-night"
     if cloud_cover_pct <= PARTLY_UP_TO_PCT:
-        return "partly-cloudy-day"
+        return "partly-cloudy-day" if is_day else "partly-cloudy-night"
     return "overcast"
 
 
