@@ -66,14 +66,14 @@ def _entries(gfs, ecmwf, **kwargs):
 @pytest.mark.parametrize("ecmwf_first", [False, True])
 def test_row_follows_the_anchor_and_the_mean(ecmwf_first: bool) -> None:
     gfs = _om(temp_max=22.0, temp_min=10.0, precip_sum=0.0, wind=10.0, wind_dir=90.0, code=3)
-    ecmwf = _om(temp_max=23.0, temp_min=11.0, precip_sum=6.0, precip_prob=75.0, wind=32.0,
+    ecmwf = _om(temp_max=23.0, temp_min=11.0, precip_sum=16.0, precip_prob=75.0, wind=32.0,
                 wind_dir=270.0, code=63)
 
     first = _entries(gfs, ecmwf, ecmwf_first=ecmwf_first)[0]
 
     assert (first.temp_max, first.temp_min) == (23, 11)
     assert isinstance(first.temp_max, int)
-    assert first.precip_sum == 6.0
+    assert first.precip_sum == 16.0
     assert first.precip_prob == 75.0
     assert first.wind_speed_max == 32.0
     assert first.wind_dir_dominant_deg == 270.0
@@ -81,7 +81,7 @@ def test_row_follows_the_anchor_and_the_mean(ecmwf_first: bool) -> None:
     assert first.weather_code == 63
     assert first.icon == "rain"
     assert first.rain_disagreement is not None
-    assert (first.rain_disagreement.gfs_mm, first.rain_disagreement.ecmwf_mm) == (0.0, 6.0)
+    assert (first.rain_disagreement.gfs_mm, first.rain_disagreement.ecmwf_mm) == (0.0, 16.0)
 
 
 def test_confidence_fields_are_deprecated_constants() -> None:
@@ -108,7 +108,7 @@ def test_each_day_carries_the_detail_of_both_models() -> None:
 
 def test_selected_model_row_has_no_disagreement_but_keeps_both_details() -> None:
     gfs = _om(temp_max=20.0, precip_sum=0.0)
-    ecmwf = _om(temp_max=25.0, precip_sum=6.0)
+    ecmwf = _om(temp_max=25.0, precip_sum=16.0)
 
     first = _entries(gfs, ecmwf, selected_model="gfs")[0]
 
@@ -119,7 +119,7 @@ def test_selected_model_row_has_no_disagreement_but_keeps_both_details() -> None
 
 
 def test_a_single_model_builds_the_week_without_mean_or_disagreement() -> None:
-    entries = _entries(None, _om(temp_max=21.5, precip_sum=4.0))
+    entries = _entries(None, _om(temp_max=21.5, precip_sum=16.0))
 
     assert len(entries) == _N
     assert entries[0].temp_max == 22
@@ -146,7 +146,7 @@ async def _get(client: AsyncClient, daily: MultiModelDailyData, query: str = "")
 @pytest.mark.integration
 async def test_dashboard_serves_the_new_contract_with_both_models(async_client: AsyncClient) -> None:
     gfs = _om(temp_max=22.0, temp_min=10.0, precip_sum=0.0, precip_prob=20.0, code=3)
-    ecmwf = _om(temp_max=23.0, temp_min=11.0, precip_sum=6.0, precip_prob=80.0, code=63)
+    ecmwf = _om(temp_max=23.0, temp_min=11.0, precip_sum=16.0, precip_prob=80.0, code=63)
 
     response = await _get(async_client, _multi(gfs, ecmwf))
 
@@ -157,10 +157,10 @@ async def test_dashboard_serves_the_new_contract_with_both_models(async_client: 
     assert _LEGACY_DAY_FIELDS <= set(day)
     assert day["temp_max"] == 23 and isinstance(day["temp_max"], int)
     assert day["temp_min"] == 11 and isinstance(day["temp_min"], int)
-    assert day["precip_sum"] == 6.0
-    assert day["rain_disagreement"] == {"gfs_mm": 0.0, "ecmwf_mm": 6.0}
+    assert day["precip_sum"] == 16.0
+    assert day["rain_disagreement"] == {"gfs_mm": 0.0, "ecmwf_mm": 16.0}
     assert day["models"]["gfs"]["temp_max"] == 22
-    assert day["models"]["ecmwf"]["precip_sum"] == 6.0
+    assert day["models"]["ecmwf"]["precip_sum"] == 16.0
     assert day["is_trend"] is False and day["rain_band"] is None
     # deprecated, constant, so the old chip stays hidden
     assert day["confidence_pct"] == 100 and day["confidence_label"] == "ALTA"
@@ -244,7 +244,7 @@ def _ecmwf_rain(hours: int = 48, **by_hour):
 def test_the_row_adds_up_the_hours_of_its_own_date() -> None:
     """Open-Meteo closes ECMWF's daily amount at 21:00: rain at 22:00 went to the next day."""
     ecmwf_hourly = _ecmwf_rain(precipitations={10: 0.4, 22: 6.4, 24 + 8: 0.5})
-    multi = _multi(_om(precip_sum=6.0), _om(precip_sum=0.6, code=63))
+    multi = _multi(_om(precip_sum=17.0), _om(precip_sum=0.6, code=63))
 
     today, tomorrow, uncovered, *_ = build_7d_forecast(
         with_calendar_day_rain(multi, ecmwf_hourly), snow_level_m=None
@@ -252,10 +252,9 @@ def test_the_row_adds_up_the_hours_of_its_own_date() -> None:
 
     assert (today.precip_sum, today.models.ecmwf.precip_sum) == (6.8, 6.8)
     assert today.icon == "rain"
-    assert today.rain_disagreement is None                     # both models rain today
-    assert today.models.gfs.precip_sum == 6.0                  # GFS already sums the calendar day
+    assert today.rain_disagreement.ecmwf_mm == 6.8             # the same amount the row shows
+    assert today.models.gfs.precip_sum == 17.0                 # GFS already sums the calendar day
     assert tomorrow.precip_sum == 0.5
-    assert tomorrow.rain_disagreement is not None
     assert uncovered.precip_sum == 0.6                         # no hours for that date: Open-Meteo's amount
     assert multi.models[ECMWF_KEY].precip_sum == [0.6] * _N    # the cached object is not modified
 
@@ -288,6 +287,8 @@ def test_without_the_ecmwf_daily_model_nothing_changes() -> None:
         (0.1, 51, 40.0, 15, "partly-cloudy-day"),          # 0.1 is not shown as rain
         (0.09, 51, 10.0, 0, "clear-night"),
         (0.09, 51, 40.0, 0, "partly-cloudy-night"),
+        (0.09, 61, 90.0, 15, "overcast"),                  # rain and showers follow the same rule
+        (0.09, 80, 40.0, 15, "partly-cloudy-day"),
         (0.11, 51, 90.0, 15, "overcast-drizzle"),          # shown as "< 1 mm"
         (0.0, 95, 90.0, 15, "thunderstorms"),              # a storm keeps its icon
         (0.0, 71, 90.0, 15, "partly-cloudy-day-snow"),     # and so does snow

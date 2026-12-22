@@ -1,9 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
   TREND_NOTICE,
   describeRain,
   describeRow,
+  describeUncertainAmount,
   describeWind,
   describeWindChip,
   isFirstTrendDay,
@@ -130,6 +132,26 @@ test('describeRain: ignora el desacuerdo y los datos por modelo', () => {
   assert.deepEqual(near, { label: `Lluvia 83${_}%`, note: '06–18 h' })
   const far = describeRain({ ...trend({ rain_band: null }), ...MODEL_FIELDS } as RowDay)
   assert.deepEqual(far, { label: null, note: null })
+})
+
+test('describeUncertainAmount: el rango va de menor a mayor, en mm enteros y sin nombrar modelos', () => {
+  const expected = `Cantidad incierta: 15 a 109${_}mm`
+  assert.equal(describeUncertainAmount({ rain_disagreement: { gfs_mm: 15.1, ecmwf_mm: 109.1 } }), expected)
+  assert.equal(describeUncertainAmount({ rain_disagreement: { gfs_mm: 109.1, ecmwf_mm: 15.1 } }), expected)
+  assert.equal(describeUncertainAmount({ rain_disagreement: { gfs_mm: 0.3, ecmwf_mm: 22.3 } }), `Cantidad incierta: 0 a 22${_}mm`)
+})
+
+test('describeUncertainAmount: sin desacuerdo no hay texto', () => {
+  assert.equal(describeUncertainAmount({ rain_disagreement: null }), null)
+  assert.equal(describeUncertainAmount({}), null)
+})
+
+test('la cantidad incierta va en el renglón fijo debajo de las horas y la lee un lector de pantalla', () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+  assert.match(read('../src/components/clima/Forecast7dList.tsx'), /uncertainAmount=\{describeUncertainAmount\(day\)\}/)
+  const legend = /<p className="mt-1 flex h-4[^]*?<\/p>/.exec(read('../src/components/clima/DayHours.tsx'))?.[0] ?? ''
+  assert.match(legend, /\{uncertainAmount && <span[^>]*>\{uncertainAmount\}<\/span>\}/)
+  assert.doesNotMatch(legend.split('\n')[0], /aria-hidden/)
 })
 
 test('describeRain: un día vacío no produce textos', () => {

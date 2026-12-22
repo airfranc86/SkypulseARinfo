@@ -17,6 +17,8 @@ interface Props {
    * ráfagas fuertes dicen la del día; sin dato, solo el número.
    */
   gustFromDeg?: number | null
+  /** "Cantidad incierta: 15 a 109 mm"; null si la cantidad de lluvia del día no está en duda. */
+  uncertainAmount?: string | null
 }
 
 /**
@@ -29,7 +31,7 @@ const CARD_ROW = 'flex h-4 items-center justify-center gap-1 text-xs whitespace-
  * Las horas de un día, dentro de su fila del pronóstico (se abren al tocar el día). Sin pestañas de
  * días: el día ya lo eligió la fila, así los mismos días no se repiten en la página.
  */
-export function DayHours({ entries, nowMs, gustFromDeg = null }: Props) {
+export function DayHours({ entries, nowMs, gustFromDeg = null, uncertainAmount = null }: Props) {
   if (entries.length === 0) {
     return (
       <p className="text-sm py-2" style={{ color: 'var(--color-muted-foreground)' }}>
@@ -54,13 +56,15 @@ export function DayHours({ entries, nowMs, gustFromDeg = null }: Props) {
           <HourCard key={entry.timestamp} entry={entry} isNow={entry.timestamp * 1000 <= nowMs} gustFromDeg={gustFromDeg} />
         ))}
       </div>
-      {/* Qué es el ícono de granizo, para quien lo ve. Reserva su alto también sin granizo. */}
-      <p aria-hidden="true" className="mt-1 flex h-4 items-center gap-1 text-xs" style={{ color: 'var(--color-info)' }}>
+      {/* Si la cantidad de lluvia es incierta y qué es el ícono de granizo (solo para quien lo ve: cada
+          tarjeta ya lo dice al lector de pantalla). Reserva su alto también vacío. */}
+      <p className="mt-1 flex h-4 items-center gap-3 text-xs whitespace-nowrap">
+        {uncertainAmount && <span style={{ color: 'var(--color-muted-foreground)' }}>{uncertainAmount}</span>}
         {hasHail && (
-          <>
+          <span aria-hidden="true" className="flex items-center gap-1" style={{ color: 'var(--color-info)' }}>
             <CloudHail size={14} strokeWidth={2} />
             {HAIL_LABEL}
-          </>
+          </span>
         )}
       </p>
     </>

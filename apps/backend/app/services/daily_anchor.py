@@ -9,9 +9,9 @@ Product rules (decided by the product owner in FRA-116 / FRA-322):
   JavaScript's `Math.round`.
 - ECMWF's daily rain is the sum of its hours of that date (`with_calendar_day_rain`), the amount the
   tools show too.
-- A model "votes rain" when its daily amount is strictly above 0.9 mm. When exactly one of the two
-  models votes rain the row shows both amounts (`rain_disagreement`); when they agree the row is
-  clean even if the millimetres differ.
+- The amount of a day is uncertain when the two models are at least 10 mm apart and one gives at
+  least double the other: the day carries both amounts (`rain_disagreement`). In 90 days and 16
+  cities, forecasts 3 days ahead: 9 % of the days.
 - A rain or drizzle code with no rain (<= 0.9 mm) shows a sky icon by cloud cover instead.
 - Days 5 to 7 are a trend and show the rain probability in bands.
 - `model=gfs|ecmwf` makes the row use that model's own values.
@@ -70,18 +70,26 @@ def mean_temp(values: Iterable[float | None]) -> int | None:
     return round_half_up(sum(present) / len(present)) if present else None
 
 
+# The amount of a day is uncertain from this gap (mm) and this ratio between the two models.
+UNCERTAIN_GAP_MM = 10.0
+UNCERTAIN_RATIO = 2.0
+
+
 def rain_verdict(precip_sum_mm: float | None) -> bool:
     """True when the model's daily amount is strictly above 0.9 mm. No amount counts as dry."""
     return precip_sum_mm is not None and precip_sum_mm > RAIN_VOTE_THRESHOLD_MM
 
 
 def rain_disagreement(gfs_mm: float | None, ecmwf_mm: float | None) -> RainDisagreementSchema | None:
-    """Both amounts (1 decimal) when exactly one model rains; None if they agree or one is missing."""
+    """Both amounts (1 decimal) when they are far apart; None if they are close or one is missing."""
     if gfs_mm is None or ecmwf_mm is None:
         return None
-    if rain_verdict(gfs_mm) == rain_verdict(ecmwf_mm):
+    amounts = RainDisagreementSchema(gfs_mm=round(gfs_mm, 1), ecmwf_mm=round(ecmwf_mm, 1))
+    low, high = sorted((amounts.gfs_mm, amounts.ecmwf_mm))
+    # The difference is rounded so 12.1 - 2.1 counts as 10.
+    if round(high - low, 1) < UNCERTAIN_GAP_MM or high < UNCERTAIN_RATIO * low:
         return None
-    return RainDisagreementSchema(gfs_mm=round(gfs_mm, 1), ecmwf_mm=round(ecmwf_mm, 1))
+    return amounts
 
 
 def is_rain_or_drizzle_code(code: int | None) -> bool:

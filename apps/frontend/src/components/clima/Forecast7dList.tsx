@@ -3,7 +3,15 @@ import { WeatherIcon } from '@/components/ui/WeatherIcon'
 import { WindArrow } from '@/components/ui/WindArrow'
 import { cn } from '@/lib/utils'
 import { formatShortDate } from '@/lib/dates'
-import { TREND_NOTICE, describeRow, describeWindChip, isFirstTrendDay, tempBar, weekRange } from '@/lib/forecastRow'
+import {
+  TREND_NOTICE,
+  describeRow,
+  describeUncertainAmount,
+  describeWindChip,
+  isFirstTrendDay,
+  tempBar,
+  weekRange,
+} from '@/lib/forecastRow'
 import type { RowText, WindChip } from '@/lib/forecastRow'
 import { DayHours } from './DayHours'
 import { dayRowId } from './anchors'
@@ -148,7 +156,12 @@ function DayRow({ day, row, wind, bar, showTrendNotice, hours, nowMs, open, onTo
 
       {canOpen && open && (
         <div id={hoursId} className="px-4 pb-3">
-          <DayHours entries={hours ?? []} nowMs={nowMs} gustFromDeg={day.wind_dir_dominant_deg} />
+          <DayHours
+            entries={hours ?? []}
+            nowMs={nowMs}
+            gustFromDeg={day.wind_dir_dominant_deg}
+            uncertainAmount={describeUncertainAmount(day)}
+          />
         </div>
       )}
     </li>
