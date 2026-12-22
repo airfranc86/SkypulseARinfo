@@ -1,14 +1,15 @@
 """Tests for the ECMWF overlay on the dashboard hourly series (FRA-363).
 
 Source policy: the Previsión dashboard takes rain, wind (speed, gusts, direction), weather code and
-CAPE from ECMWF (`ecmwf_ifs025`) and everything else from `best_match`. The tools keep using the
-unmerged `get_hourly_forecast_ext`.
+CAPE from ECMWF (`ecmwf_ifs025`) and everything else from `best_match`. The tools and the fire risk
+read that same merged series (`get_hourly_series`), so the app shows one rain amount per day.
 
 Covers:
 - `merge_hourly_ecmwf` (pure): per-field, per-index, per-timestamp rules and immutability.
 - `get_hourly_forecast_ecmwf`: request shape, parsing, failure -> None, separate cache key.
 - Dashboard router: merged values reach the strip, the rain headline and the convective risk; any
-  ECMWF failure leaves the dashboard exactly as before; the tools endpoints stay unmerged.
+  ECMWF failure leaves the dashboard exactly as before.
+- Tools and fire risk: same rain as the dashboard strip, same fallback to best_match.
 """
 from __future__ import annotations
 
@@ -24,13 +25,15 @@ from httpx import AsyncClient
 
 from app.services.calculators import compute_convective_risk
 from app.services.hourly_slots import three_hour_slots
+from app.services.fire_danger import get_fire_danger
+from app.services.hourly_series import get_hourly_series
 from app.services.openmeteo import (
     HourlyForecastExt,
     get_hourly_forecast_ecmwf,
     get_hourly_forecast_ext,
     merge_hourly_ecmwf,
 )
-from tests.hourly_fixtures import AR, make_hourly, make_uniform_hourly
+from tests.hourly_fixtures import AR, make_hourly
 from tests.test_dashboard import _make_current_response, _make_multi_model
 
 OM_URL = "https://api.open-meteo.com/v1/forecast"
@@ -522,7 +525,7 @@ class TestDashboardFallsBackToBestMatch:
     @pytest.mark.asyncio
     async def test_the_pure_merge_failing_also_falls_back(self, async_client: AsyncClient):
         baseline = await _get_dashboard(async_client, base=_base_hourly(), ecmwf={"return_value": None})
-        with patch("app.routers.weather.merge_hourly_ecmwf", side_effect=ValueError("bad series")):
+        with patch("app.services.hourly_series.merge_hourly_ecmwf", side_effect=ValueError("bad series")):
             failed = await _get_dashboard(
                 async_client, base=_base_hourly(), ecmwf={"return_value": _ecmwf_hourly()}
             )
@@ -542,7 +545,7 @@ class TestDashboardFallsBackToBestMatch:
     @pytest.mark.asyncio
     async def test_the_fallback_is_logged_and_counted(self, async_client: AsyncClient, caplog):
         with (
-            caplog.at_level("INFO", logger="app.routers.weather"),
+            caplog.at_level("INFO", logger="app.services.hourly_series"),
             patch("app.routers.weather.usage_counter.record") as record,
         ):
             await _get_dashboard(async_client, base=_base_hourly(), ecmwf={"return_value": None})
@@ -554,7 +557,7 @@ class TestDashboardFallsBackToBestMatch:
     @pytest.mark.asyncio
     async def test_no_fallback_is_logged_or_counted_when_ecmwf_is_present(self, async_client: AsyncClient, caplog):
         with (
-            caplog.at_level("INFO", logger="app.routers.weather"),
+            caplog.at_level("INFO", logger="app.services.hourly_series"),
             patch("app.routers.weather.usage_counter.record") as record,
         ):
             await _get_dashboard(async_client, base=_base_hourly(), ecmwf={"return_value": _ecmwf_hourly()})
@@ -590,29 +593,56 @@ class TestDashboardFallsBackToBestMatch:
 
 
 # ---------------------------------------------------------------------------
-# Tools stay on the unmerged series
+# Tools and fire risk read the same merged series
 # ---------------------------------------------------------------------------
 
+def _patch_series(*, base, ecmwf: dict):
+    """The two Open-Meteo series behind `get_hourly_series`."""
+    return patch.multiple(
+        "app.services.hourly_series",
+        get_hourly_forecast_ext=AsyncMock(return_value=base),
+        get_hourly_forecast_ecmwf=AsyncMock(**ecmwf),
+    )
+
+
 @pytest.mark.integration
-class TestToolsAreNotAffected:
+class TestToolsShareTheDashboardRain:
 
     @pytest.mark.asyncio
-    async def test_tools_never_ask_for_the_ecmwf_series(self, async_client: AsyncClient):
-        ecmwf_spy = AsyncMock(return_value=_ecmwf_hourly())
-        with (
-            patch("app.routers.tools.get_hourly_forecast_ext", new_callable=AsyncMock,
-                  return_value=make_uniform_hourly(temp_c=25.0, humidity=50.0, wind=15.0, wind_dir=180.0, precip=0.0)),
-            patch("app.services.openmeteo.get_hourly_forecast_ecmwf", ecmwf_spy),
-            patch(ECMWF_FN, ecmwf_spy),
-        ):
-            response = await async_client.get("/api/tools/tender-ropa/forecast?lat=-34.6&lon=-58.4")
+    async def test_car_wash_rain_of_today_is_the_rain_of_the_dashboard_strip(self, async_client: AsyncClient):
+        base, ecmwf = _base_hourly(), {"return_value": _ecmwf_hourly()}
+        dashboard = await _get_dashboard(async_client, base=base, ecmwf=ecmwf)
+        with _patch_series(base=base, ecmwf=ecmwf):
+            tool = await async_client.get("/api/tools/lavar-coche?lat=-31.4&lon=-64.2")
 
-        assert response.status_code == 200
-        ecmwf_spy.assert_not_called()
+        entries = dashboard.json()["hourly"]["entries"]
+        noon = next(e for e in entries if e["hour_label"] == "12:00")
+        assert noon["precip_mm"] == pytest.approx(6.0)                          # 3 h x 2.0 mm of ECMWF
+        assert tool.json()["days"][0]["precip_mm"] == pytest.approx(48.0)       # 24 h x 2.0 mm of ECMWF
+
+    @pytest.mark.asyncio
+    async def test_fire_risk_takes_the_rain_of_ecmwf(self):
+        with _patch_series(base=_base_hourly(), ecmwf={"return_value": _ecmwf_hourly()}):
+            entries = await get_fire_danger(LAT, LON)
+
+        assert entries[12].precip_mm == pytest.approx(6.0)
+        assert entries[12].temp_c == 20.0                                       # best_match, not ECMWF's 99
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("ecmwf", [{"return_value": None}, {"side_effect": RuntimeError("boom")}])
+    async def test_without_ecmwf_the_series_is_best_match(self, ecmwf):
+        base = _base_hourly()
+        with _patch_series(base=base, ecmwf=ecmwf):
+            assert await get_hourly_series(LAT, LON) == base
+
+    @pytest.mark.asyncio
+    async def test_without_best_match_there_is_no_series(self):
+        with _patch_series(base=None, ecmwf={"return_value": _ecmwf_hourly()}):
+            assert await get_hourly_series(LAT, LON) is None
 
     @pytest.mark.asyncio
     async def test_the_tools_series_is_not_modified_by_a_dashboard_call(self, async_client: AsyncClient):
-        """The dashboard overlays on a copy: the cached best_match object the tools share is intact."""
+        """The dashboard overlays on a copy: the cached best_match object is intact."""
         base = _base_hourly()
         before = copy.deepcopy(base)
 

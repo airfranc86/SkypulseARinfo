@@ -16,7 +16,7 @@ from app.schemas.weather import SourceMeta, WeatherCurrentResponse
 from app.services.fire_danger import FireDangerEntry, compute_fire_risk
 from tests.hourly_fixtures import AR, make_uniform_hourly
 
-OPEN_METEO = "app.services.fire_danger.get_hourly_forecast_ext"
+OPEN_METEO = "app.services.fire_danger.get_hourly_series"
 
 
 def _make_current_weather(

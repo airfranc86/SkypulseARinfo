@@ -344,7 +344,7 @@ async def test_la_serie_que_trae_una_herramienta_la_usa_el_asistente_sin_otro_pe
         },
     })
     r = await async_client.get(f"/api/tools/tender-ropa?lat={LAT}&lon={LON}")
-    assert r.status_code == 200 and len(fuente.calls) == 1
+    assert r.status_code == 200 and len(fuente.calls) == 2  # best_match y ECMWF
     f = await _obtener(["ahora"])
     assert f.ahora is not None and f.ahora.temp_c == 21.0
-    assert len(fuente.calls) == 1
+    assert len(fuente.calls) == 2

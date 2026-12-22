@@ -24,7 +24,7 @@ from tests.hourly_fixtures import AR, DAY0, make_hourly
 
 pytestmark = pytest.mark.integration
 
-HOURLY = "app.routers.tools.get_hourly_forecast_ext"
+HOURLY = "app.routers.tools.get_hourly_series"
 # Un sábado a las 10:00 de Argentina: arranca la serie, así la hora en curso cae adentro.
 AHORA = datetime(2026, 9, 19, 10, 0, tzinfo=AR).astimezone(timezone.utc)
 

@@ -563,9 +563,9 @@ async def get_hourly_forecast_ext(
     temperatura a 850 hPa, humedad, nubosidad y dirección del viento, más la elevación del punto. Es
     la fuente de las herramientas y la base del dashboard: reemplaza a Windy, cuya clave del plan
     Testing devuelve datos mezclados al azar. Con el mismo `days` comparten caché.
-    Usa best_match (sin modelo específico, una mezcla de modelos) para máxima disponibilidad. Las
-    herramientas leen esta serie tal cual; el dashboard le superpone los campos de lluvia, viento y
-    CAPE de ECMWF (`get_hourly_forecast_ecmwf` + `merge_hourly_ecmwf`) y deja el resto de best_match.
+    Usa best_match (sin modelo específico, una mezcla de modelos) para máxima disponibilidad. El
+    dashboard, las herramientas y el riesgo de incendios le superponen los campos de lluvia, viento y
+    CAPE de ECMWF (`hourly_series.py`) y dejan el resto de best_match.
     """
     return await fetch_series(
         _hourly_request(lat, lon, days),
@@ -630,10 +630,10 @@ async def get_hourly_forecast_ecmwf(
     Serie horaria de ECMWF IFS 0.25° con lo que lidera en el dashboard: lluvia, ráfagas, velocidad y
     dirección del viento, weather_code y CAPE. Las demás listas del resultado quedan vacías.
 
-    No reemplaza a `get_hourly_forecast_ext`: la usa solo el dashboard, que la superpone con
-    `merge_hourly_ecmwf`. Su clave de caché incluye el modelo, así que no comparte entrada con la
-    serie best_match de las herramientas. Devuelve None ante cualquier fallo (HTTP, timeout, JSON o
-    payload inválido) para que el dashboard siga con best_match.
+    No reemplaza a `get_hourly_forecast_ext`: se superpone a ella con `merge_hourly_ecmwf`
+    (`hourly_series.py`). Su clave de caché incluye el modelo, así que no comparte entrada con la
+    serie best_match. Devuelve None ante cualquier fallo (HTTP, timeout, JSON o
+    payload inválido) para que la app siga con best_match.
     """
     return await fetch_series(
         _hourly_ecmwf_request(lat, lon, days),
@@ -685,7 +685,7 @@ def merge_hourly_ecmwf(
       más viejo que alimenta la tira); sin fechas queda None.
     - Sin `ecmwf` (None) devuelve una copia del contenido de `base`.
     - No muta ninguna de las dos entradas: el resultado trae listas nuevas (la serie best_match es la
-      que las herramientas comparten por caché).
+      que las páginas comparten por caché).
     """
     updates: dict[str, list] = {}
     for name in _ECMWF_LED_FIELDS:
