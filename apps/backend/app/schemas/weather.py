@@ -161,7 +161,7 @@ RainBand = Literal["10-40", "40-60", "60-100"]
 
 
 class RainDisagreementSchema(BaseModel):
-    """Los dos modelos discrepan en llueve / no llueve (uno supera 0,9 mm y el otro no)."""
+    """La cantidad de lluvia es incierta: 10 mm o más de diferencia y uno da al menos el doble."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -215,7 +215,7 @@ class DailyEntrySchema(BaseModel):
     wind_intensity: str | None = None
     wind_shift: bool = False
     convective_risk: ConvectiveRisk | None = None
-    # Los modelos discrepan en llueve / no llueve; None si coinciden o si falta alguno.
+    # Cantidad de lluvia de cada modelo cuando es incierta; None si se parecen o si falta alguno.
     rain_disagreement: RainDisagreementSchema | None = None
     # Días 5 a 7: tendencia. `rain_band` es la franja de probabilidad (None con < 10 % y fuera de
     # tendencia).

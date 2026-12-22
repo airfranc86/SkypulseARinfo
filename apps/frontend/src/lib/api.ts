@@ -320,7 +320,7 @@ export interface ModelDayDetail {
   cloud_cover_mean: number | null
 }
 
-/** Only one of the two models predicts rain (above 0.9 mm). Still in the response, not shown in the UI (FRA-334). */
+/** The two models are at least 10 mm apart and one gives at least double. Shown as a range, without model names. */
 export interface RainDisagreement {
   gfs_mm: number
   ecmwf_mm: number

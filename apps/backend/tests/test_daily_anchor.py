@@ -132,34 +132,43 @@ def test_rain_verdict_is_strictly_above_the_threshold(mm, expected) -> None:
     assert rain_verdict(mm) is expected
 
 
-def test_disagreement_when_only_ecmwf_rains() -> None:
-    assert rain_disagreement(0.0, 6.0) == RainDisagreementSchema(gfs_mm=0.0, ecmwf_mm=6.0)
+@pytest.mark.parametrize(
+    ("gfs", "ecmwf"),
+    [
+        (15.1, 109.1),   # Buenos Aires, 2026-12-25
+        (74.5, 16.8),
+        (0.0, 10.0),     # exactly 10 mm apart
+        (10.0, 20.0),    # exactly double
+        (2.1, 12.1),     # 10 mm apart: floating-point noise must not hide it
+    ],
+)
+def test_the_amount_is_uncertain_when_far_apart_and_at_least_double(gfs, ecmwf) -> None:
+    assert rain_disagreement(gfs, ecmwf) == RainDisagreementSchema(gfs_mm=gfs, ecmwf_mm=ecmwf)
+    assert rain_disagreement(ecmwf, gfs) == RainDisagreementSchema(gfs_mm=ecmwf, ecmwf_mm=gfs)
 
 
-def test_disagreement_when_only_gfs_rains() -> None:
-    assert rain_disagreement(6.0, 0.0) == RainDisagreementSchema(gfs_mm=6.0, ecmwf_mm=0.0)
-
-
-def test_no_disagreement_when_both_rain_with_different_mm() -> None:
-    assert rain_disagreement(6.0, 14.0) is None
-
-
-def test_no_disagreement_when_both_stay_dry_with_different_mm() -> None:
-    assert rain_disagreement(0.2, 0.9) is None
-
-
-def test_disagreement_border_is_0_9_versus_0_91() -> None:
-    assert rain_disagreement(0.9, 0.91) is not None
-    assert rain_disagreement(0.9, 0.9) is None
+@pytest.mark.parametrize(
+    ("gfs", "ecmwf"),
+    [
+        (0.0, 6.0),      # one dry and one wet, but few millimetres
+        (0.0, 9.9),
+        (10.1, 20.1),    # 10 mm apart, less than double
+        (38.5, 55.3),
+        (0.0, 0.0),
+    ],
+)
+def test_the_amount_is_not_uncertain_when_close(gfs, ecmwf) -> None:
+    assert rain_disagreement(gfs, ecmwf) is None
+    assert rain_disagreement(ecmwf, gfs) is None
 
 
 def test_disagreement_mm_carry_one_decimal() -> None:
-    assert rain_disagreement(0.04, 6.26) == RainDisagreementSchema(gfs_mm=0.0, ecmwf_mm=6.3)
+    assert rain_disagreement(0.04, 16.26) == RainDisagreementSchema(gfs_mm=0.0, ecmwf_mm=16.3)
 
 
 def test_no_disagreement_when_a_model_has_no_amount() -> None:
-    assert rain_disagreement(None, 6.0) is None
-    assert rain_disagreement(6.0, None) is None
+    assert rain_disagreement(None, 16.0) is None
+    assert rain_disagreement(16.0, None) is None
 
 
 # ---------------------------------------------------------------------------
@@ -347,15 +356,14 @@ def test_icon_comes_from_ecmwf_even_when_gfs_rains(order: str) -> None:
 
 
 @ORDERS
-def test_rain_disagreement_only_when_one_model_crosses_the_threshold(order: str) -> None:
-    assert _day(_om(precip_sum=0.0), _om(precip_sum=6.0), order=order).rain_disagreement == (
-        RainDisagreementSchema(gfs_mm=0.0, ecmwf_mm=6.0)
+def test_the_day_carries_both_amounts_when_they_are_far_apart(order: str) -> None:
+    assert _day(_om(precip_sum=0.0), _om(precip_sum=16.0), order=order).rain_disagreement == (
+        RainDisagreementSchema(gfs_mm=0.0, ecmwf_mm=16.0)
     )
-    assert _day(_om(precip_sum=6.0), _om(precip_sum=0.0), order=order).rain_disagreement == (
-        RainDisagreementSchema(gfs_mm=6.0, ecmwf_mm=0.0)
+    assert _day(_om(precip_sum=16.0), _om(precip_sum=0.0), order=order).rain_disagreement == (
+        RainDisagreementSchema(gfs_mm=16.0, ecmwf_mm=0.0)
     )
-    assert _day(_om(precip_sum=6.0), _om(precip_sum=14.0), order=order).rain_disagreement is None
-    assert _day(_om(precip_sum=0.2), _om(precip_sum=0.8), order=order).rain_disagreement is None
+    assert _day(_om(precip_sum=0.0), _om(precip_sum=6.0), order=order).rain_disagreement is None
 
 
 @ORDERS

@@ -1,7 +1,7 @@
 /**
  * Texts of one row of the 7-day card (FRA-334): the headline (rain or sky), the rain note, the wind
- * and the trend notice; plus the card's partial-data notice (FRA-336). No model names and no model disagreement: the row reads like a forecast,
- * not like a model comparison. Pure functions (no React) so `node --test` can check each rule.
+ * and the trend notice; plus the card's partial-data notice (FRA-336) and the uncertain amount of an open day. No model names:
+ * it reads like a forecast, not like a model comparison. Pure functions (no React) so `node --test` can check each rule.
  */
 import { describeWeatherIcon, precipKind } from './weatherLabels.ts'
 import type { DailyEntry } from '@/lib/api'
@@ -116,6 +116,14 @@ export function describeRain(day: RowDay, window?: string | null): RainText {
   if (probability === null) return NO_RAIN
   const kind = precipKind(day.icon ?? '') ?? 'Lluvia'
   return { label: `${kind} ${probability}`, note: rainNote(day, window) }
+}
+
+/** "Cantidad incierta: 15 a 109 mm" when the models give very different amounts; null otherwise. */
+export function describeUncertainAmount(day: Partial<Pick<DailyEntry, 'rain_disagreement'>>): string | null {
+  if (!day.rain_disagreement) return null
+  const { gfs_mm, ecmwf_mm } = day.rain_disagreement
+  const [low, high] = [Math.min(gfs_mm, ecmwf_mm), Math.max(gfs_mm, ecmwf_mm)].map(Math.round)
+  return `Cantidad incierta: ${low} a ${high}${NBSP}mm`
 }
 
 /** Where the wind comes from, in Spanish ("sur", "noroeste"); null without a direction. */
