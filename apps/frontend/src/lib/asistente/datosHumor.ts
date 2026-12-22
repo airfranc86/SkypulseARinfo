@@ -36,11 +36,13 @@ export function esViejo(cargadoEn: string | null | undefined, ahoraMs: number): 
   return Number.isFinite(cargado) && Number.isFinite(ahoraMs) && ahoraMs - cargado > EDAD_MAXIMA_MS
 }
 
+const GRACIA_MS = 3_600_000
+
 /**
  * The mood data for this forecast.
  *
- * - The current slot is the first one that has not ended yet (`entriesFromNow`: the hour that started up to an hour
- *   ago, or a later one). `riesgoConvectivo` and `precipMm` come from it; with no slot left they stay unknown.
+ * - The current slot is the first one that ended less than an hour ago, or a later one (the hour of grace is Mora's
+ *   own: the forecast page drops a slot as soon as it ends). `riesgoConvectivo` and `precipMm` come from it; with no slot left they stay unknown.
  * - Day or night comes from the current slot (it follows the clock) and, without it, from `current`; the gust, the
  *   wind intensity and the icon come from `current`. A missing value is `null`.
  * - A dashboard (or a warnings answer) older than three hours is unknown: see `EDAD_MAXIMA_MS`.
@@ -55,7 +57,7 @@ export function datosHumorDesde(
   ahoraMs: number,
 ): DatosHumor {
   if (!dashboard || esViejo(dashboard.fetched_at, ahoraMs)) return DESCONOCIDO
-  const franja = entriesFromNow(dashboard.hourly.entries, ahoraMs)[0]
+  const franja = entriesFromNow(dashboard.hourly.entries, ahoraMs - GRACIA_MS)[0]
   const actual = dashboard.current
   return {
     alertas: avisos && avisos.available && !esViejo(avisos.fetched_at, ahoraMs) ? avisos.alertas : null,

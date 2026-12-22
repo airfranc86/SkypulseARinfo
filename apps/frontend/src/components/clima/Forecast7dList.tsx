@@ -15,7 +15,8 @@ import {
 import type { RowText, WindChip } from '@/lib/forecastRow'
 import { DayHours } from './DayHours'
 import { dayRowId } from './anchors'
-import type { DailyEntry, HourlyEntry } from '@/lib/api'
+import type { DailyEntry } from '@/lib/api'
+import type { Slot } from '@/lib/weatherVerdict'
 import './forecast7dList.css'
 
 interface Props {
@@ -25,7 +26,7 @@ interface Props {
   /** La ráfaga fuerte de cada día (km/h), cuando la hay; va en la etiqueta del viento. */
   gusts?: Record<string, number>
   /** Las horas de cada día desde la hora en curso; un día sin horas no se abre. */
-  hoursByDate?: Record<string, HourlyEntry[]>
+  hoursByDate?: Record<string, Slot[]>
   /** Hora de referencia (ms) para marcar "Ahora" en las horas. */
   nowMs?: number
   /** El día abierto (sus horas a la vista), o null. */
@@ -71,7 +72,7 @@ interface DayRowProps {
   bar: { left: number; width: number } | null
   /** Primer día de tendencia: el aviso va una sola vez, antes de él. */
   showTrendNotice: boolean
-  hours: HourlyEntry[] | undefined
+  hours: Slot[] | undefined
   nowMs: number
   open: boolean
   onToggle?: (date: string) => void

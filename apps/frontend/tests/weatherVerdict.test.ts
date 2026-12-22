@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { buildVerdict, gustsByDate, rainIntensity, slotHours, slotIcon, stormRisk } from '../src/lib/weatherVerdict.ts'
+import { buildVerdict, entriesFromNow, gustsByDate, rainIntensity, rainWindowsByDate, slotHours, slotIcon, slotLabel, slotRange, stormRisk, toSlots } from '../src/lib/weatherVerdict.ts'
 
 // Hora de referencia: 14:47 hora argentina (UTC-3) del 18/09/2026.
 const NOW_MS = Date.UTC(2026, 8, 18, 17, 47)
@@ -23,7 +23,8 @@ interface TestEntry {
 
 /**
  * 48 h de franjas desde las 14:00 AR. `mm` mapea hora local (0–47 desde las 14:00 de hoy,
- * contada en horas reales) a milímetros de esa franja.
+ * contada en horas reales) a milímetros de esa franja. La hora es la de cierre: la franja de las 16:00
+ * con paso de 1 h va de 15:00 a 16:00.
  */
 function hourly(
   mm: Record<number, number> = {},
@@ -67,48 +68,48 @@ test('sin lluvia: lo dice con el horizonte real', () => {
 test('una franja: intensidad, horas y total', () => {
   // 16:00, 17:00 y 18:00 AR = horas 2, 3 y 4 desde las 14:00. Máx. 2,0 mm/h: débil.
   assert.deepEqual(verdict(hourly({ 2: 1.2, 3: 2.0, 4: 0.6 })), [
-    'Lluvia débil prevista de 16:00 a 18:00 · ≈ 4 mm en total',
+    'Lluvia débil prevista de 15:00 a 18:00 · ≈ 4 mm en total',
   ])
 })
 
 test('una llovizna previa no tapa el chaparrón posterior', () => {
   // 15:00 → hora 1 (0,2 mm); 21:00 y 22:00 → horas 7 y 8 (8 y 9 mm/h).
   assert.deepEqual(verdict(hourly({ 1: 0.2, 7: 8.0, 8: 9.0 })), [
-    'Lluvia fuerte prevista de 21:00 a 22:00 · ≈ 17 mm en total',
-    'Antes: lluvia débil a las 15:00 · menos de 1 mm',
+    'Lluvia fuerte prevista de 20:00 a 22:00 · ≈ 17 mm en total',
+    'Antes: lluvia débil hasta las 15:00 · menos de 1 mm',
   ])
 })
 
 test('si la más fuerte va primero, la otra se anuncia como "Después"', () => {
   // 16:00 y 17:00 → horas 2 y 3 (8 mm/h cada una); 23:00 → hora 9 (0,3 mm).
   assert.deepEqual(verdict(hourly({ 2: 8.0, 3: 8.0, 9: 0.3 })), [
-    'Lluvia fuerte prevista de 16:00 a 17:00 · ≈ 16 mm en total',
-    'Después: lluvia débil a las 23:00 · menos de 1 mm',
+    'Lluvia fuerte prevista de 15:00 a 17:00 · ≈ 16 mm en total',
+    'Después: lluvia débil de 22:00 a 23:00 · menos de 1 mm',
   ])
 })
 
 test('una sola franja mínima no dice "≈ < 1 mm"', () => {
-  assert.deepEqual(verdict(hourly({ 2: 0.3 })), ['Lluvia débil prevista a las 16:00 · menos de 1 mm en total'])
+  assert.deepEqual(verdict(hourly({ 2: 0.3 })), ['Lluvia débil prevista de 15:00 a 16:00 · menos de 1 mm en total'])
 })
 
 test('con franjas de 3 h la intensidad se calcula por hora', () => {
   // 17 mm en una franja de 3 h = 5,7 mm/h: moderada, no fuerte.
   assert.deepEqual(verdict(hourly({ 6: 17 }, { stepHours: 3 })), [
-    'Lluvia moderada prevista a las 20:00 · ≈ 17 mm en total',
+    'Lluvia moderada prevista de 17:00 a 20:00 · ≈ 17 mm en total',
   ])
 })
 
 test('lluvia en curso', () => {
-  // La franja de las 14:00 ya empezó (son las 14:47); 15:00 sigue.
-  assert.deepEqual(verdict(hourly({ 0: 0.8, 1: 1.0 })), [
-    'Lluvia débil prevista ahora, hasta las 15:00 · ≈ 2 mm en total',
+  // Son las 14:47: la franja de 13:00 a 14:00 ya terminó y no cuenta; la de 14:00 a 15:00 está en curso.
+  assert.deepEqual(verdict(hourly({ 0: 0.8, 1: 1.0, 2: 1.0 })), [
+    'Lluvia débil prevista hasta las 16:00 · ≈ 2 mm en total',
   ])
 })
 
 test('lluvia solo mañana lleva el día', () => {
-  // 05:00 a 08:00 de mañana = horas 15 a 18 desde las 14:00 de hoy.
+  // Franjas que cierran de 05:00 a 08:00 de mañana = horas 15 a 18 desde las 14:00 de hoy.
   assert.deepEqual(verdict(hourly({ 15: 0.5, 16: 0.5, 17: 0.5, 18: 0.5 })), [
-    'Lluvia débil prevista mañana de 05:00 a 08:00 · ≈ 2 mm en total',
+    'Lluvia débil prevista mañana de 04:00 a 08:00 · ≈ 2 mm en total',
   ])
 })
 
@@ -119,7 +120,7 @@ test('llovizna sin lluvia medida', () => {
 test('riesgo de tormentas reemplaza a las ráfagas y encabeza', () => {
   const lines = verdict(hourly({ 2: 1 }, { gust: { 3: 55 }, convective: { 4: 'high' }, codes: { 4: 95 } }))
   assert.equal(lines.length, 2)
-  assert.equal(lines[0], 'Riesgo alto de tormentas a las 18:00')
+  assert.equal(lines[0], 'Riesgo alto de tormentas de 17:00 a 18:00')
   assert.ok(lines[1].startsWith('Lluvia'))
   assert.ok(!lines.some((l) => l.includes('Ráfagas')))
 })
@@ -127,12 +128,12 @@ test('riesgo de tormentas reemplaza a las ráfagas y encabeza', () => {
 test('ráfagas fuertes: con la dirección dominante del día, dicen de dónde vienen', () => {
   const entries = hourly({}, { gust: { 3: 55 } })
   const lines = norm(buildVerdict(entries as never, NOW_MS, false, [], { [entries[3].date]: 45 }))
-  assert.deepEqual(lines, ['Sin lluvia prevista hoy ni mañana', 'Ráfagas de hasta 55 km/h del NE a las 17:00'])
+  assert.deepEqual(lines, ['Sin lluvia prevista hoy ni mañana', 'Ráfagas de hasta 55 km/h del NE de 16:00 a 17:00'])
 })
 
 test('ráfagas fuertes se avisan con hora', () => {
   const lines = verdict(hourly({}, { gust: { 3: 55 } }))
-  assert.deepEqual(lines, ['Sin lluvia prevista hoy ni mañana', 'Ráfagas de hasta 55 km/h a las 17:00'])
+  assert.deepEqual(lines, ['Sin lluvia prevista hoy ni mañana', 'Ráfagas de hasta 55 km/h de 16:00 a 17:00'])
 })
 
 const NBSP = String.fromCharCode(0xa0)
@@ -162,11 +163,11 @@ test('con aviso crítico la lluvia prevista tampoco entra: los avisos y el model
 test('con aviso crítico se conservan las ráfagas y el riesgo de tormentas del modelo', () => {
   assert.deepEqual(plain(withAlerts(hourly({}, { gust: { 3: 55 } }), [ROJO])), [
     'Aviso rojo del SMN: Tormentas · hasta las 21:00',
-    'Ráfagas de hasta 55 km/h a las 17:00',
+    'Ráfagas de hasta 55 km/h de 16:00 a 17:00',
   ])
   assert.deepEqual(plain(withAlerts(hourly({}, { convective: { 4: 'high' }, codes: { 4: 95 } }), [ROJO])), [
     'Aviso rojo del SMN: Tormentas · hasta las 21:00',
-    'Riesgo alto de tormentas a las 18:00',
+    'Riesgo alto de tormentas de 17:00 a 18:00',
   ])
 })
 
@@ -200,7 +201,7 @@ test('del aviso, el tipo y la vigencia viajan marcados como hechos', () => {
 
 test('riesgo alto de tormentas sin aviso es el titular y no se le pone debajo un "sin lluvia"', () => {
   const lines = buildVerdict(hourly({}, { convective: { 4: 'high' }, codes: { 4: 95 } }) as never, NOW_MS, false)
-  assert.deepEqual(plain(lines), ['Riesgo alto de tormentas a las 18:00'])
+  assert.deepEqual(plain(lines), ['Riesgo alto de tormentas de 17:00 a 18:00'])
   assert.equal(lines[0].tone, 'storm')
 })
 
@@ -212,12 +213,12 @@ test('energía alta sin lluvia ni tormenta en la franja: no hay riesgo que anunc
 
 test('el riesgo de tormentas lleva la hora de la primera franja que también tiene lluvia', () => {
   const lines = verdict(hourly({ 7: 1.8 }, { convective: { 4: 'high', 5: 'high', 7: 'high' } }))
-  assert.equal(lines[0], 'Riesgo alto de tormentas a las 21:00')
+  assert.equal(lines[0], 'Riesgo alto de tormentas de 20:00 a 21:00')
 })
 
 test('sin riesgo que anunciar, las ráfagas vuelven a su línea', () => {
   const lines = verdict(hourly({}, { gust: { 3: 55 }, convective: { 4: 'high' } }))
-  assert.ok(lines.includes('Ráfagas de hasta 55 km/h a las 17:00'))
+  assert.ok(lines.includes('Ráfagas de hasta 55 km/h de 16:00 a 17:00'))
 })
 
 test('stormRisk y slotIcon: la tarjeta dibuja la tormenta en las mismas franjas que el titular', () => {
@@ -246,13 +247,13 @@ test('la tarjeta usa la misma regla que el titular', () => {
 test('tormenta con lluvia prevista: la tormenta encabeza y la lluvia acompaña', () => {
   assert.deepEqual(
     plain(buildVerdict(hourly({ 2: 1.2, 3: 2.0, 4: 0.6 }, { convective: { 4: 'high' } }) as never, NOW_MS, false)),
-    ['Riesgo alto de tormentas a las 18:00', 'Lluvia débil prevista de 16:00 a 18:00 · ≈ 4 mm en total'],
+    ['Riesgo alto de tormentas de 17:00 a 18:00', 'Lluvia débil prevista de 15:00 a 18:00 · ≈ 4 mm en total'],
   )
 })
 
 test('tormenta y llovizna posible: tampoco se dice "llovizna" bajo un riesgo alto', () => {
   assert.deepEqual(plain(buildVerdict(hourly({}, { convective: { 4: 'severe' }, codes: { 4: 95 } }) as never, NOW_MS, true)), [
-    'Riesgo severo de tormentas a las 18:00',
+    'Riesgo severo de tormentas de 17:00 a 18:00',
   ])
 })
 
@@ -260,7 +261,7 @@ test('los datos duros del titular viajan marcados como hechos', () => {
   const [headline] = buildVerdict(hourly({ 2: 1.2, 3: 2.0, 4: 0.6 }) as never, NOW_MS, false)
   assert.deepEqual(
     headline.segments.filter((s) => s.fact).map((s) => s.text.replaceAll(NBSP, ' ')),
-    ['de 16:00 a 18:00', '≈ 4 mm'],
+    ['de 15:00 a 18:00', '≈ 4 mm'],
   )
   assert.equal(headline.segments.map((s) => s.text).join(''), headline.text)
 })
@@ -269,10 +270,10 @@ test('ráfagas y tormentas: velocidad y hora son hechos', () => {
   const lines = buildVerdict(hourly({}, { gust: { 3: 55 } }) as never, NOW_MS, false)
   assert.deepEqual(
     lines[1].segments.filter((s) => s.fact).map((s) => s.text.replaceAll(NBSP, ' ')),
-    ['55 km/h', '17:00'],
+    ['55 km/h', 'de 16:00 a 17:00'],
   )
   const storm = buildVerdict(hourly({}, { convective: { 4: 'high' }, codes: { 4: 95 } }) as never, NOW_MS, false)
-  assert.deepEqual(storm[0].segments.filter((s) => s.fact).map((s) => s.text), ['18:00'])
+  assert.deepEqual(storm[0].segments.filter((s) => s.fact).map((s) => s.text.replaceAll(NBSP, ' ')), ['de 17:00 a 18:00'])
 })
 
 test('sin lluvia con franjas que no llegan al fin de mañana: "en las próximas horas"', () => {
@@ -280,7 +281,7 @@ test('sin lluvia con franjas que no llegan al fin de mañana: "en las próximas 
 })
 
 test('"mañana" se cuenta desde el día argentino de la hora de referencia, no desde la primera franja', () => {
-  // 23:30 AR del 18/09. Con franjas de 3 h la próxima ya es la de las 00:00 del 19/09: esa lluvia es de mañana.
+  // 23:30 AR del 18/09. La franja que cierra a las 00:00 del 19/09 es la de esta noche, de 21:00 a 24:00.
   const at = (hoursFromMidnightAr: number, mm: number) => {
     const ts = Date.UTC(2026, 8, 18, 3, 0) / 1000 + hoursFromMidnightAr * 3600
     const local = new Date((ts - 3 * 3600) * 1000)
@@ -296,8 +297,16 @@ test('"mañana" se cuenta desde el día argentino de la hora de referencia, no d
   const nowMs = Date.UTC(2026, 8, 19, 2, 30) // 23:30 AR del 18/09
   assert.deepEqual(
     buildVerdict(entries as never, nowMs, false).map((l) => l.text.replaceAll(String.fromCharCode(0xa0), ' ')),
-    ['Lluvia débil prevista mañana a las 00:00 · ≈ 2 mm en total'],
+    ['Lluvia débil prevista hasta las 24:00 · ≈ 2 mm en total'],
   )
+  const temprano = Date.UTC(2026, 8, 18, 23, 0) // 20:00 AR del 18/09
+  assert.deepEqual(norm(buildVerdict(entries as never, temprano, false)), [
+    'Lluvia débil prevista de 21:00 a 24:00 · ≈ 2 mm en total',
+  ])
+  const madrugada = [at(18, 0), at(21, 0), at(24, 0), at(27, 1.5), at(30, 0)]
+  assert.deepEqual(norm(buildVerdict(madrugada as never, nowMs, false)), [
+    'Lluvia débil prevista mañana de 00:00 a 03:00 · ≈ 2 mm en total',
+  ])
 })
 
 test('rainIntensity: límites de las clases AMS/NWS', () => {
@@ -324,7 +333,7 @@ const alertaEntre = (nivel: string, tipo: string, desde: string | null, hasta: s
 // Hora de referencia de los casos: 14:47 AR del 18/09/2026; el horizonte llega hasta las 00:00 del 20/09.
 const AMARILLO = alertaEntre('amarillo', 'Tormentas', ZONED('2026-09-19', '09:00'), ZONED('2026-09-19', '20:59'))
 const AMARILLO_LINE = 'Aviso amarillo del SMN: Tormentas · desde mañana a las 09:00 hasta las 20:59'
-const RAIN_16_18 = 'Lluvia débil prevista de 16:00 a 18:00 · ≈ 4 mm en total'
+const RAIN_16_18 = 'Lluvia débil prevista de 15:00 a 18:00 · ≈ 4 mm en total'
 
 test('un aviso amarillo no oculta el pronóstico: la lluvia va primero y el aviso al final', () => {
   const lines = withAlerts(hourly({ 2: 1.2, 3: 2.0, 4: 0.6 }), [AMARILLO])
@@ -337,7 +346,7 @@ test('un aviso amarillo no oculta el pronóstico: la lluvia va primero y el avis
 test('un aviso amarillo de tormentas sin lluvia prevista: la línea dice que es del modelo, y las ráfagas van antes que el aviso', () => {
   assert.deepEqual(plain(withAlerts(hourly({}, { gust: { 3: 55 } }), [AMARILLO])), [
     'El modelo no marca lluvia hoy ni mañana',
-    'Ráfagas de hasta 55 km/h a las 17:00',
+    'Ráfagas de hasta 55 km/h de 16:00 a 17:00',
     AMARILLO_LINE,
   ])
 })
@@ -366,12 +375,12 @@ test('con un amarillo de tormentas y franjas que no llegan al fin de mañana, el
 
 test('un aviso amarillo conserva la segunda línea de lluvia y el riesgo de tormentas del modelo', () => {
   assert.deepEqual(plain(withAlerts(hourly({ 1: 0.2, 7: 8.0, 8: 9.0 }), [AMARILLO])), [
-    'Lluvia fuerte prevista de 21:00 a 22:00 · ≈ 17 mm en total',
-    'Antes: lluvia débil a las 15:00 · menos de 1 mm',
+    'Lluvia fuerte prevista de 20:00 a 22:00 · ≈ 17 mm en total',
+    'Antes: lluvia débil hasta las 15:00 · menos de 1 mm',
     AMARILLO_LINE,
   ])
   assert.deepEqual(plain(withAlerts(hourly({}, { convective: { 4: 'high' }, codes: { 4: 95 } }), [AMARILLO])), [
-    'Riesgo alto de tormentas a las 18:00',
+    'Riesgo alto de tormentas de 17:00 a 18:00',
     AMARILLO_LINE,
   ])
 })
@@ -488,18 +497,18 @@ const RIO_CUARTO_NARANJA = alertaEntre('naranja', 'Tormentas', '2026-10-07T03:00
 test('caso Córdoba con el aviso amarillo: el pronóstico primero y el aviso al final', () => {
   const lines = buildVerdict(CBA_ENTRIES as never, CBA_NOW_MS, false, [CBA_AMARILLO] as never)
   assert.deepEqual(plain(lines), [
-    'Lluvia débil prevista mañana de 12:00 a 18:00 · ≈ 7 mm en total',
-    'Ráfagas de hasta 59 km/h mañana a las 15:00',
+    'Lluvia débil prevista mañana de 09:00 a 18:00 · ≈ 7 mm en total',
+    'Ráfagas de hasta 59 km/h mañana de 12:00 a 15:00',
     'Aviso amarillo del SMN: Tormentas · desde mañana a las 09:00 hasta las 20:59',
   ])
   assert.deepEqual(lines.map((l) => l.tone), ['rain', 'wind', 'alert'])
   assert.equal(lines[2].level, 'amarillo')
 })
 
-test('caso Córdoba sin aviso: la lluvia completa de 12:00 a 18:00 de mañana y las ráfagas', () => {
+test('caso Córdoba sin aviso: la lluvia completa de 09:00 a 18:00 de mañana y las ráfagas', () => {
   assert.deepEqual(plain(buildVerdict(CBA_ENTRIES as never, CBA_NOW_MS, false)), [
-    'Lluvia débil prevista mañana de 12:00 a 18:00 · ≈ 7 mm en total',
-    'Ráfagas de hasta 59 km/h mañana a las 15:00',
+    'Lluvia débil prevista mañana de 09:00 a 18:00 · ≈ 7 mm en total',
+    'Ráfagas de hasta 59 km/h mañana de 12:00 a 15:00',
   ])
 })
 
@@ -507,10 +516,58 @@ test('caso con aviso naranja (Río Cuarto): el aviso encabeza y no hay línea de
   const lines = buildVerdict(CBA_ENTRIES as never, CBA_NOW_MS, false, [RIO_CUARTO_NARANJA] as never)
   assert.deepEqual(plain(lines), [
     'Aviso naranja del SMN: Tormentas · desde mañana a las 03:00 hasta las 08:59',
-    'Ráfagas de hasta 59 km/h mañana a las 15:00',
+    'Ráfagas de hasta 59 km/h mañana de 12:00 a 15:00',
   ])
   assert.equal(lines[0].level, 'naranja')
   assert.ok(!plain(lines).some((l) => l.includes('Lluvia')))
+})
+
+// ── Horario real de las franjas: `hour_label` es la hora de cierre ──────────────────────────────────────
+
+test('toSlots: cada franja sabe cuándo empieza y su día es el del comienzo', () => {
+  const slots = toSlots(CBA_ENTRIES as never)
+  assert.deepEqual(slots.slice(2, 5).map((s) => [s.date, slotRange(s).replace('\u2060', '').replaceAll(NBSP, ' ')]), [
+    ['2026-10-06', '18–21 h'],
+    ['2026-10-06', '21–24 h'],
+    ['2026-10-07', '00–03 h'],
+  ])
+  assert.equal(slots[0].timestamp - slots[0].start, 3 * 3600)
+})
+
+test('toSlots: un cambio de mes o de año no confunde el día', () => {
+  const at = (iso: string) => ({ timestamp: Date.parse(iso) / 1000, date: iso.slice(0, 10), hour_label: iso.slice(11, 16) })
+  const [, medianoche] = toSlots([at('2026-12-31T21:00:00-03:00'), at('2027-01-01T00:00:00-03:00')] as never)
+  assert.equal(medianoche.date, '2026-12-31')
+})
+
+test('entriesFromNow: una franja cuenta hasta que cierra, ni un minuto más', () => {
+  const at = (time: string) => Date.parse(`2026-10-06T${time}:00-03:00`)
+  const first = (time: string) => entriesFromNow(CBA_ENTRIES as never, at(time))[0].hour_label
+  assert.equal(first('14:59'), '15:00')
+  assert.equal(first('15:00'), '18:00')
+  assert.equal(first('15:40'), '18:00')
+})
+
+test('rainWindowsByDate: el rango completo de cada franja, y la medianoche en el día que termina', () => {
+  const rain: Record<string, number> = { '2026-10-07 00:00': 2, '2026-10-07 06:00': 1, '2026-10-07 09:00': 1 }
+  const entries = CBA_ENTRIES.map((e) => ({ ...e, precip_mm: rain[`${e.date} ${e.hour_label}`] ?? 0 }))
+  assert.deepEqual(rainWindowsByDate(toSlots(entries as never)), { '2026-10-06': `21–\u206024${NBSP}h`, '2026-10-07': `03–\u206009${NBSP}h` })
+})
+
+test('slotLabel: el riesgo de tormentas no tapa el granizo que muestra el ícono', () => {
+  const slot = (weather_code: number, convective_risk: string | null, icon: string) =>
+    ({ precip_mm: 2, weather_code, convective_risk, icon }) as never
+  assert.equal(slotLabel(slot(96, 'high', 'thunderstorms-day-hail')), 'Tormenta con granizo. Riesgo alto de tormentas')
+  assert.equal(slotLabel(slot(53, 'high', 'overcast-drizzle')), 'Riesgo alto de tormentas')
+  assert.equal(slotLabel(slot(53, null, 'overcast-drizzle')), 'Llovizna')
+  assert.equal(slotLabel(slot(1, null, 'uv-index')), undefined)
+})
+
+test('la tarjeta muestra el horario y el nombre que salen de estas reglas', () => {
+  const card = readFileSync(new URL('../src/components/clima/DayHours.tsx', import.meta.url), 'utf8')
+  assert.match(card, /\{slotRange\(entry\)\}/)
+  assert.match(card, /label=\{slotLabel\(entry\)\}/)
+  assert.doesNotMatch(card, /\{entry\.hour_label\}/)
 })
 
 test('gustsByDate: la ráfaga más fuerte de cada día, solo arriba del umbral del veredicto', () => {

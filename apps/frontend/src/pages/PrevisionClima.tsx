@@ -5,7 +5,7 @@ import type { LocationState } from '@/hooks/useLocation'
 import { forecastNotes, formatClock } from '@/lib/weatherLabels'
 import { forecastUpdatedIso } from '@/lib/forecastAge'
 import { forecastSourceLine } from '@/lib/currentObservation'
-import { buildVerdict, entriesFromNow, gustsByDate, rainWindowsByDate, type VerdictLine } from '@/lib/weatherVerdict'
+import { buildVerdict, entriesFromNow, gustsByDate, rainWindowsByDate, toSlots, type Slot, type VerdictLine } from '@/lib/weatherVerdict'
 import { criticalLevel, dedupeAlertas, isSmnUnavailable, showSmnSourceLink, type CriticalLevel } from '@/lib/smnAlertas'
 import { FadeContent } from '@/components/animated/FadeContent'
 import { ForecastAgeNotice } from '@/components/clima/ForecastAgeNotice'
@@ -16,7 +16,7 @@ import { DayArc } from '@/components/clima/DayArc'
 import { Forecast7d, ForecastModelPanel } from '@/components/clima/Forecast7d'
 import type { ForecastModel } from '@/components/clima/Forecast7d'
 import { ErrorMessage } from '@/components/ui/ErrorMessage'
-import type { DailyEntry, HourlyEntry, SmnAlerta, WeatherDashboardResponse } from '@/lib/api'
+import type { DailyEntry, SmnAlerta, WeatherDashboardResponse } from '@/lib/api'
 
 interface Props { location: LocationState | null }
 
@@ -154,14 +154,14 @@ interface DashboardView {
   rainWindows: Record<string, string>
   gusts: Record<string, number>
   today: DailyEntry | undefined
-  hoursByDate: Record<string, HourlyEntry[]>
+  hoursByDate: Record<string, Slot[]>
   notes: string[]
 }
 
 function buildDashboardView(data: WeatherDashboardResponse, alertas: SmnAlerta[]): DashboardView {
   // Hora de referencia: cuándo el servidor armó este pronóstico. Con NaN nada se recorta.
   const nowMs = Date.parse(data.fetched_at)
-  const upcoming = entriesFromNow(data.hourly.entries, nowMs)
+  const upcoming = entriesFromNow(toSlots(data.hourly.entries), nowMs)
   return {
     nowMs,
     verdict: buildVerdict(
@@ -328,8 +328,8 @@ function PageSkeleton() {
 }
 
 /** Las horas agrupadas por fecha, en el orden en que llegan. */
-function groupByDate(entries: HourlyEntry[]): Record<string, HourlyEntry[]> {
-  const byDate: Record<string, HourlyEntry[]> = {}
+function groupByDate(entries: Slot[]): Record<string, Slot[]> {
+  const byDate: Record<string, Slot[]> = {}
   for (const entry of entries) (byDate[entry.date] ??= []).push(entry)
   return byDate
 }

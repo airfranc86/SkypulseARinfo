@@ -2,6 +2,7 @@ import type { HourlyEntry, SmnAlerta } from '@/lib/api'
 import { addDays, arDateKey } from './dates.ts'
 import { alertLevel, headlineAlertas, vigenciaText, type HeadlineLevel } from './smnAlertas.ts'
 import { windAbbrEs } from './forecastRow.ts'
+import { describeWeatherIcon } from './weatherLabels.ts'
 
 /**
  * Lluvia = más de 0,1 mm en el tramo. Es el mismo umbral con el que el backend arma
@@ -21,9 +22,10 @@ export const GUST_KMH = 40
 export const LIGHT_RAIN_MAX_MM_H = 2.5
 export const MODERATE_RAIN_MAX_MM_H = 7.6
 
-const HOUR_MS = 3_600_000
 const MIN_SLOT_HOURS = 0.25
 const MAX_SLOT_HOURS = 6
+/** Argentina está en UTC-3 todo el año (sin horario de verano). */
+const AR_OFFSET_S = 3 * 3600
 
 /** Espacio de no separación: que "4 mm" o "a las 17:00" no se partan entre dos renglones. */
 const NBSP = String.fromCharCode(0xa0)
@@ -91,6 +93,15 @@ export function slotIcon(entry: HourlyEntry): string {
   return stormRisk(entry) !== null && !hasStormCode(entry) ? 'thunderstorms' : entry.icon
 }
 
+/** Nombre de la franja para el lector de pantalla. El riesgo se suma al ícono de tormenta: solo, taparía el granizo. */
+export function slotLabel(entry: HourlyEntry): string | undefined {
+  const sky = describeWeatherIcon(entry.icon) ?? undefined
+  const risk = stormRisk(entry)
+  if (risk === null) return sky
+  const text = `Riesgo ${risk} de tormentas`
+  return hasStormCode(entry) && sky ? `${sky}. ${text}` : text
+}
+
 /** Clase de intensidad de una lluvia de `mmPerHour` mm/h. */
 export function rainIntensity(mmPerHour: number): RainIntensity {
   if (mmPerHour > MODERATE_RAIN_MAX_MM_H) return 'fuerte'
@@ -117,37 +128,74 @@ export function slotHours(entries: HourlyEntry[], index: number): number {
   return Math.min(Math.max(hours, MIN_SLOT_HOURS), MAX_SLOT_HOURS)
 }
 
-/** Entradas de la hora en curso en adelante. Sin hora de referencia válida, todas. */
-export function entriesFromNow(entries: HourlyEntry[], nowMs: number): HourlyEntry[] {
-  if (!Number.isFinite(nowMs)) return entries
-  return entries.filter((entry) => entry.timestamp * 1000 > nowMs - HOUR_MS)
+/**
+ * Una entrada horaria con su horario real. El backend la nombra por la hora en que cierra (`timestamp`,
+ * `hour_label`), pero su lluvia, ráfaga y riesgo son de las horas previas.
+ */
+export interface Slot extends HourlyEntry {
+  /** Cuándo empieza (epoch, segundos). */
+  start: number
+  /** Hora en que empieza, "21:00". */
+  from: string
+  /** Hora en que cierra; la medianoche es "24:00", porque la franja es del día que termina. */
+  to: string
 }
 
-/** Tramos consecutivos con lluvia dentro de una lista ordenada de entradas. */
-export function rainRuns(entries: HourlyEntry[], nowMs: number): RainRun[] {
+/** Las entradas con su horario real; `date` pasa a ser el día en que la franja empieza. */
+export function toSlots(entries: HourlyEntry[]): Slot[] {
+  return entries.map((entry, index) => {
+    const start = entry.timestamp - slotHours(entries, index) * 3600
+    const local = new Date((start - AR_OFFSET_S) * 1000).toISOString()
+    return {
+      ...entry,
+      start,
+      date: local.slice(0, 10),
+      from: local.slice(11, 16),
+      to: entry.hour_label === '00:00' ? '24:00' : entry.hour_label,
+    }
+  })
+}
+
+/** "18–24 h", sin cortes de renglón: el U+2060 evita el que el navegador permite después del guion. */
+const hoursRange = (from: string, to: string): string => `${from.slice(0, 2)}–\u2060${to.slice(0, 2)}${NBSP}h`
+
+/** "21–24 h": el horario de una franja en su tarjeta. */
+export const slotRange = (slot: Slot): string => hoursRange(slot.from, slot.to)
+
+/** La franja ya empezó a la hora de referencia. */
+export const hasStarted = (slot: Slot, nowMs: number): boolean => slot.start * 1000 <= nowMs
+
+/** Entradas que todavía no cerraron, desde la que está en curso. Sin hora de referencia válida, todas. */
+export function entriesFromNow<T extends HourlyEntry>(entries: T[], nowMs: number): T[] {
+  if (!Number.isFinite(nowMs)) return entries
+  return entries.filter((entry) => entry.timestamp * 1000 > nowMs)
+}
+
+/** Tramos consecutivos con lluvia dentro de una lista ordenada de franjas. */
+export function rainRuns(slots: Slot[], nowMs: number): RainRun[] {
   const runs: RainRun[] = []
   let open: RainRun | null = null
-  entries.forEach((entry, index) => {
-    if (!isRainy(entry)) {
+  slots.forEach((slot) => {
+    if (!isRainy(slot)) {
       open = null
       return
     }
-    const mm = entry.precip_mm ?? 0
-    const rate = mm / slotHours(entries, index)
-    if (open && open.date === entry.date) {
-      open.to = entry.hour_label
+    const mm = slot.precip_mm ?? 0
+    const rate = (mm * 3600) / (slot.timestamp - slot.start)
+    if (open && open.date === slot.date) {
+      open.to = slot.to
       open.totalMm += mm
       open.peakMmPerHour = Math.max(open.peakMmPerHour, rate)
       open.intensity = rainIntensity(open.peakMmPerHour)
     } else {
       open = {
-        date: entry.date,
-        from: entry.hour_label,
-        to: entry.hour_label,
+        date: slot.date,
+        from: slot.from,
+        to: slot.to,
         totalMm: mm,
         peakMmPerHour: rate,
         intensity: rainIntensity(rate),
-        startsNow: Number.isFinite(nowMs) && entry.timestamp * 1000 <= nowMs,
+        startsNow: hasStarted(slot, nowMs),
       }
       runs.push(open)
     }
@@ -156,20 +204,17 @@ export function rainRuns(entries: HourlyEntry[], nowMs: number): RainRun[] {
 }
 
 /** "14–17 h" o "14–17 h · 21–22 h". Con más de dos tramos, los dos primeros y "…". */
-export function rainWindowLabel(entries: HourlyEntry[]): string | null {
-  const runs = rainRuns(entries, Number.NaN)
+export function rainWindowLabel(slots: Slot[]): string | null {
+  const runs = rainRuns(slots, Number.NaN)
   if (runs.length === 0) return null
-  const hours = (label: string) => label.slice(0, 2)
-  const format = (run: RainRun) =>
-    run.from === run.to ? `${hours(run.from)} h` : `${hours(run.from)}–${hours(run.to)} h`
-  const shown = runs.slice(0, 2).map(format).join(' · ')
+  const shown = runs.slice(0, 2).map((run) => hoursRange(run.from, run.to)).join(' · ')
   return runs.length > 2 ? `${shown} …` : shown
 }
 
 /** Ventanas de lluvia por fecha, para la pastilla de cada día (solo hay horas de hoy y mañana). */
-export function rainWindowsByDate(entries: HourlyEntry[]): Record<string, string> {
-  const byDate = new Map<string, HourlyEntry[]>()
-  for (const entry of entries) {
+export function rainWindowsByDate(slots: Slot[]): Record<string, string> {
+  const byDate = new Map<string, Slot[]>()
+  for (const entry of slots) {
     const list = byDate.get(entry.date)
     if (list) list.push(entry)
     else byDate.set(entry.date, [entry])
@@ -211,11 +256,9 @@ function approxAmount(mm: number): string {
   return mm < 1 ? `menos de 1${NBSP}mm` : `≈${NBSP}${formatMm(mm)}`
 }
 
-/** Cuándo llueve un tramo, sin el verbo: "ahora, hasta las 15:00", "a las 16:00", "de 16:00 a 18:00". */
-function whenText(run: RainRun): string {
-  if (run.startsNow) return run.from === run.to ? 'ahora' : `ahora, hasta las${NBSP}${run.to}`
-  if (run.from === run.to) return `a las${NBSP}${run.from}`
-  return `de${NBSP}${run.from} a${NBSP}${run.to}`
+/** El horario de un tramo: "de 15:00 a 18:00", o "hasta las 18:00" si ya empezó (el dato no dice en qué momento). */
+function whenText({ from, to }: { from: string; to: string }, started: boolean): string {
+  return started ? `hasta las${NBSP}${to}` : `de${NBSP}${from} a${NBSP}${to}`
 }
 
 /** El tramo con más agua; a igual cantidad, el más próximo. */
@@ -225,7 +268,7 @@ function strongest(runs: RainRun[]): RainRun {
 
 /**
  * Fin del horizonte del titular: las 00:00 de pasado mañana en hora argentina, o sea hoy y mañana
- * completos. Argentina está en UTC-3 todo el año (sin horario de verano), así que el offset es fijo.
+ * completos. El offset es fijo (ver `AR_OFFSET_S`).
  */
 function horizonEndMs(baseDate: string): number {
   return Date.parse(`${addDays(baseDate, 2)}T00:00:00-03:00`)
@@ -278,9 +321,8 @@ export function buildVerdict(
   alertas: SmnAlerta[] = [],
   windDirByDate: Record<string, number | null | undefined> = {},
 ): VerdictLine[] {
-  // "Mañana" se cuenta desde el día argentino de la hora de referencia. La fecha de la primera franja
-  // no sirve: a las 23:30, con franjas de 3 h, la próxima ya es la de las 00:00 del día siguiente.
-  const fromNow = entriesFromNow(entries, nowMs)
+  // "Mañana" se cuenta desde el día argentino de la hora de referencia, no desde la primera franja.
+  const fromNow = entriesFromNow(toSlots(entries), nowMs)
   const baseDate = Number.isFinite(nowMs) ? arDateKey(nowMs) : (fromNow[0]?.date ?? '')
   const horizon = Number.isFinite(nowMs) ? horizonEndMs(baseDate) : Number.POSITIVE_INFINITY
 
@@ -291,13 +333,13 @@ export function buildVerdict(
   // Con críticos no se repiten los amarillos; sin ellos, el amarillo cierra el veredicto.
   const yellowLines = critical.length === 0 && yellow.length > 0 ? [alertLine(yellow[0], yellow.length - 1, nowMs)] : []
 
-  const ahead = fromNow.filter((entry) => entry.timestamp * 1000 < horizon)
+  const ahead = fromNow.filter((slot) => slot.start * 1000 < horizon)
   if (ahead.length === 0) return [...criticalLines, ...yellowLines]
 
   const lines: VerdictLine[] = [...criticalLines]
 
   const storm = ahead.find((entry) => stormRisk(entry) !== null)
-  if (storm) lines.push(stormLine(storm, baseDate))
+  if (storm) lines.push(stormLine(storm, nowMs, baseDate))
 
   // Con un aviso crítico no hay línea de lluvia (ver arriba).
   if (critical.length === 0) {
@@ -305,23 +347,24 @@ export function buildVerdict(
   }
 
   if (!storm) {
-    const gust = gustLine(ahead, windDirByDate, baseDate)
+    const gust = gustLine(ahead, nowMs, windDirByDate, baseDate)
     if (gust) lines.push(gust)
   }
 
   return [...lines, ...yellowLines]
 }
 
-/** "Riesgo alto|severo de tormentas [mañana] a las 17:00", del modelo. */
-function stormLine(storm: HourlyEntry, baseDate: string): VerdictLine {
-  return line('storm', `Riesgo ${stormRisk(storm)} de tormentas${dayPrefix(storm.date, baseDate)} a las${NBSP}`, fact(storm.hour_label))
+/** "Riesgo alto|severo de tormentas [mañana] de 15:00 a 18:00", del modelo. */
+function stormLine(storm: Slot, nowMs: number, baseDate: string): VerdictLine {
+  const when = whenText(storm, hasStarted(storm, nowMs))
+  return line('storm', `Riesgo ${stormRisk(storm)} de tormentas${dayPrefix(storm.date, baseDate)} `, fact(when))
 }
 
 /** El aviso habla de tormentas o lluvias: lo que el "sin lluvia" del modelo no puede desmentir en silencio. */
 const avisaLluvia = (alerta: SmnAlerta): boolean => /tormenta|lluvia/i.test(alerta.tipo)
 
 interface LluviaOContexto {
-  ahead: HourlyEntry[]
+  ahead: Slot[]
   nowMs: number
   horizon: number
   baseDate: string
@@ -345,7 +388,7 @@ function rainLines(runs: RainRun[], baseDate: string): VerdictLine[] {
     line(
       'rain',
       `Lluvia ${main.intensity} prevista${dayPrefix(main.date, baseDate)} `,
-      fact(whenText(main)),
+      fact(whenText(main, main.startsNow)),
       ' · ',
       fact(approxAmount(main.totalMm)),
       ' en total',
@@ -359,7 +402,7 @@ function rainLines(runs: RainRun[], baseDate: string): VerdictLine[] {
       line(
         'rain',
         `${when}: lluvia ${next.intensity}${dayPrefix(next.date, baseDate)} `,
-        fact(whenText(next)),
+        fact(whenText(next, next.startsNow)),
         ' · ',
         fact(approxAmount(next.totalMm)),
       ),
@@ -371,17 +414,17 @@ function rainLines(runs: RainRun[], baseDate: string): VerdictLine[] {
 function noRainLine({ ahead, horizon, drizzleHint, yellow }: LluviaOContexto): VerdictLine {
   if (drizzleHint) return line('rain', 'Llovizna posible, sin lluvia medida en el pronóstico')
   // "Hoy ni mañana" solo si las franjas cubren hasta el fin de mañana; si no, no se promete más de lo que hay.
-  const lastIndex = ahead.length - 1
-  const coverageEnd = ahead[lastIndex].timestamp * 1000 + slotHours(ahead, lastIndex) * HOUR_MS
+  const coverageEnd = ahead[ahead.length - 1].timestamp * 1000
   const horizonText = coverageEnd >= horizon ? 'hoy ni mañana' : 'en las próximas horas'
   // Bajo un aviso amarillo de tormentas o lluvias, "sin lluvia" a secas contradiría al SMN: se atribuye al modelo.
   const sinLluvia = yellow.some(avisaLluvia) ? 'El modelo no marca lluvia' : 'Sin lluvia prevista'
   return line('clear', `${sinLluvia} ${horizonText}`)
 }
 
-/** "Ráfagas de hasta 55 km/h del NE [mañana] a las 17:00" con la mayor ráfaga; null si ninguna pasa el umbral. */
+/** "Ráfagas de hasta 55 km/h del NE [mañana] de 15:00 a 18:00" con la mayor ráfaga; null si ninguna pasa el umbral. */
 function gustLine(
-  ahead: HourlyEntry[],
+  ahead: Slot[],
+  nowMs: number,
   windDirByDate: Record<string, number | null | undefined>,
   baseDate: string,
 ): VerdictLine | null {
@@ -393,7 +436,7 @@ function gustLine(
     'wind',
     'Ráfagas de hasta ',
     fact(`${Math.round(top.wind_gusts_kmh ?? 0)}${NBSP}km/h`),
-    `${from ? ` del${NBSP}${from}` : ''}${dayPrefix(top.date, baseDate)} a las${NBSP}`,
-    fact(top.hour_label),
+    `${from ? ` del${NBSP}${from}` : ''}${dayPrefix(top.date, baseDate)} `,
+    fact(whenText(top, hasStarted(top, nowMs))),
   )
 }
