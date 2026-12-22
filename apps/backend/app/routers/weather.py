@@ -35,7 +35,7 @@ from app.schemas.weather import (
     WeatherDashboardResponse,
 )
 from app.services.current_blend import blend_current
-from app.services.daily_anchor import available_model_names, select_models
+from app.services.daily_anchor import available_model_names, select_models, with_calendar_day_rain
 from app.services.dashboard_builder import (
     AR_TZ,
     build_7d_forecast,
@@ -357,7 +357,11 @@ async def get_dashboard(
     # 7-day forecast — todo Open-Meteo (el CAPE horario da el riesgo convectivo de cada día)
     # =========================================================================
     forecast_7d = build_7d_forecast(
-        daily_multi=daily_multi,
+        # La lluvia diaria de ECMWF, sumada de las 24 horas de su fecha: la misma que muestran las herramientas.
+        daily_multi=with_calendar_day_rain(
+            # Si quedó best_match solo, `overlay_ecmwf` devuelve ese mismo objeto: esa lluvia no es de ECMWF.
+            daily_multi, om_hourly_data if om_hourly_data is not om_hourly else None
+        ),
         snow_level_m=snow_level_m,
         selected_model=model,
         om_hourly=om_hourly_data,

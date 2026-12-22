@@ -7,6 +7,7 @@ frontend keeps working until the frontend PR is deployed).
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import datetime
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -14,9 +15,10 @@ from httpx import AsyncClient
 
 from app.core.rate_limit import limiter
 from app.services.dashboard_builder import build_7d_forecast
-from app.services.daily_anchor import ECMWF_KEY, GFS_KEY
+from app.services.daily_anchor import ECMWF_KEY, GFS_KEY, with_calendar_day_rain
 from app.services.openmeteo import DailyForecastDataExt, MultiModelDailyData
 from tests.test_daily_anchor import _om
+from tests.hourly_fixtures import AR, make_hourly
 from tests.test_dashboard_integration import _hourly
 from tests.test_dashboard import _make_current_response
 
@@ -226,3 +228,50 @@ async def test_dashboard_sunrise_and_uv_come_from_the_ecmwf_anchor(async_client:
 
     assert data["day_arc"]["sunrise"] == "2026-05-20T07:00"
     assert data["current"]["uv_index"] == 7.0
+
+
+# ---------------------------------------------------------------------------
+# Daily rain of ECMWF: the calendar day of its hourly series
+# ---------------------------------------------------------------------------
+
+_DAY0 = datetime(2026, 5, 20, tzinfo=AR)   # first date of `_om`
+
+
+def _ecmwf_rain(hours: int = 48, **by_hour):
+    return make_hourly(hours, start=_DAY0, **by_hour)
+
+
+def test_the_row_adds_up_the_hours_of_its_own_date() -> None:
+    """Open-Meteo closes ECMWF's daily amount at 21:00: rain at 22:00 went to the next day."""
+    ecmwf_hourly = _ecmwf_rain(precipitations={10: 0.4, 22: 6.4, 24 + 8: 0.5})
+    multi = _multi(_om(precip_sum=6.0), _om(precip_sum=0.6, code=63))
+
+    today, tomorrow, uncovered, *_ = build_7d_forecast(
+        with_calendar_day_rain(multi, ecmwf_hourly), snow_level_m=None
+    )
+
+    assert (today.precip_sum, today.models.ecmwf.precip_sum) == (6.8, 6.8)
+    assert today.icon == "rain"
+    assert today.rain_disagreement is None                     # both models rain today
+    assert today.models.gfs.precip_sum == 6.0                  # GFS already sums the calendar day
+    assert tomorrow.precip_sum == 0.5
+    assert tomorrow.rain_disagreement is not None
+    assert uncovered.precip_sum == 0.6                         # no hours for that date: Open-Meteo's amount
+    assert multi.models[ECMWF_KEY].precip_sum == [0.6] * _N    # the cached object is not modified
+
+
+@pytest.mark.parametrize(
+    "ecmwf_hourly",
+    [None, _ecmwf_rain(20, precipitations={3: 5.0}), _ecmwf_rain(24, precipitations={3: 5.0, 9: None})],
+    ids=["no-series", "day-cut-short", "missing-hour"],
+)
+def test_an_incomplete_day_keeps_the_amount_of_open_meteo(ecmwf_hourly) -> None:
+    multi = with_calendar_day_rain(_multi(_om(), _om(precip_sum=2.0)), ecmwf_hourly)
+
+    assert multi.models[ECMWF_KEY].precip_sum == [2.0] * _N
+
+
+def test_without_the_ecmwf_daily_model_nothing_changes() -> None:
+    multi = _multi(_om(precip_sum=2.0), None)
+
+    assert with_calendar_day_rain(multi, _ecmwf_rain(precipitations={3: 5.0})) == multi
