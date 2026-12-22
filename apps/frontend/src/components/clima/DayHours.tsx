@@ -3,13 +3,11 @@ import { WeatherIcon } from '@/components/ui/WeatherIcon'
 import { cn } from '@/lib/utils'
 import { HAIL_LABEL, hailChip } from '@/lib/granizo'
 import { windAbbrEs, windDirectionEs } from '@/lib/forecastRow'
-import { describeWeatherIcon } from '@/lib/weatherLabels'
-import { GUST_KMH, formatMm, isRainy, slotIcon, stormRisk } from '@/lib/weatherVerdict'
-import type { HourlyEntry } from '@/lib/api'
+import { GUST_KMH, formatMm, hasStarted, isRainy, slotIcon, slotLabel, slotRange, type Slot } from '@/lib/weatherVerdict'
 
 interface Props {
-  /** Las horas de un día, ya recortadas desde la hora en curso. */
-  entries: HourlyEntry[]
+  /** Las franjas de un día, ya recortadas desde la que está en curso. */
+  entries: Slot[]
   /** Hora de referencia (ms): marca la franja de "Ahora". */
   nowMs: number
   /**
@@ -53,7 +51,7 @@ export function DayHours({ entries, nowMs, gustFromDeg = null, uncertainAmount =
         }}
       >
         {entries.map((entry) => (
-          <HourCard key={entry.timestamp} entry={entry} isNow={entry.timestamp * 1000 <= nowMs} gustFromDeg={gustFromDeg} />
+          <HourCard key={entry.timestamp} entry={entry} isNow={hasStarted(entry, nowMs)} gustFromDeg={gustFromDeg} />
         ))}
       </div>
       {/* Si la cantidad de lluvia es incierta y qué es el ícono de granizo (solo para quien lo ve: cada
@@ -71,13 +69,12 @@ export function DayHours({ entries, nowMs, gustFromDeg = null, uncertainAmount =
   )
 }
 
-function HourCard({ entry, isNow, gustFromDeg }: { entry: HourlyEntry; isNow: boolean; gustFromDeg: number | null }) {
+function HourCard({ entry, isNow, gustFromDeg }: { entry: Slot; isNow: boolean; gustFromDeg: number | null }) {
   const rainy = isRainy(entry)
   const mm = entry.precip_mm ?? 0
   const gust = entry.wind_gusts_kmh
   const strongGust = gust !== null && gust !== undefined && gust > GUST_KMH
   const hail = hailChip(entry)
-  const storm = stormRisk(entry)
   const gustFrom = windAbbrEs(gustFromDeg)
   const gustFromWords = windDirectionEs(gustFromDeg)
 
@@ -98,17 +95,17 @@ function HourCard({ entry, isNow, gustFromDeg }: { entry: HourlyEntry; isNow: bo
         className={cn('text-xs', isNow ? 'font-semibold' : 'font-medium')}
         style={{ color: isNow ? 'var(--color-primary)' : 'var(--color-muted-foreground)' }}
       >
-        {/* La hora en curso se marca con el borde dorado pero lleva su hora: "Ahora" ya es lo medido
-            arriba en el héroe, y esta tarjeta es lo que dice el modelo para esa hora. */}
-        {entry.hour_label}
-        {isNow && <span className="sr-only"> (hora en curso)</span>}
+        {/* La franja en curso se marca con el borde dorado pero lleva su horario: "Ahora" ya es lo medido
+            arriba en el héroe, y esta tarjeta es lo que dice el modelo para esa franja. */}
+        <span aria-hidden="true">{slotRange(entry)}</span>
+        <span className="sr-only">De {entry.from} a {entry.to}{isNow && ' (franja en curso)'}</span>
       </span>
       <WeatherIcon
         code={slotIcon(entry)}
         size={36}
         isDay={entry.is_day}
         glow
-        label={storm ? `Riesgo ${storm} de tormentas` : (describeWeatherIcon(entry.icon) ?? undefined)}
+        label={slotLabel(entry)}
       />
       <span className="text-sm font-semibold" style={{ color: 'var(--color-foreground)' }}>
         {entry.temp_c !== null ? `${Math.round(entry.temp_c)}°` : '—'}

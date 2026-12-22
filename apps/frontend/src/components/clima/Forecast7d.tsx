@@ -5,7 +5,8 @@ import { cn } from '@/lib/utils'
 import { DATA_PAGE_PATH } from '@/lib/siteLinks'
 import { missingAnchorNotice } from '@/lib/forecastRow'
 import { Forecast7dList } from './Forecast7dList'
-import type { DailyEntry, ForecastModelName, HourlyEntry } from '@/lib/api'
+import type { DailyEntry, ForecastModelName } from '@/lib/api'
+import type { Slot } from '@/lib/weatherVerdict'
 
 export type ForecastModel = 'gfs' | 'ecmwf' | 'consensus'
 
@@ -24,7 +25,7 @@ interface Props {
    */
   forecastModels?: ForecastModelName[]
   /** Las horas de cada día desde la hora en curso: tocar un día las abre debajo de su fila. */
-  hoursByDate?: Record<string, HourlyEntry[]>
+  hoursByDate?: Record<string, Slot[]>
   nowMs?: number
   openDate?: string | null
   onToggleDay?: (date: string) => void
