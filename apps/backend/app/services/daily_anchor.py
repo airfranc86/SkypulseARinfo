@@ -7,6 +7,8 @@ Product rules (decided by the product owner in FRA-116 / FRA-322):
   nothing. Without ECMWF the anchor is GFS; with a single model there is no mean or disagreement.
 - Temperatures are the mean of the available models, a whole degree rounded half up like
   JavaScript's `Math.round`.
+- ECMWF's daily rain is the sum of its hours of that date (`with_calendar_day_rain`), the amount the
+  tools show too.
 - A model "votes rain" when its daily amount is strictly above 0.9 mm. When exactly one of the two
   models votes rain the row shows both amounts (`rain_disagreement`); when they agree the row is
   clean even if the millimetres differ.
@@ -20,7 +22,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TypeVar
 
 from app.schemas.weather import (
@@ -29,7 +31,12 @@ from app.schemas.weather import (
     RainBand,
     RainDisagreementSchema,
 )
-from app.services.openmeteo import RAIN_VOTE_THRESHOLD_MM, DailyForecastDataExt
+from app.services.openmeteo import (
+    RAIN_VOTE_THRESHOLD_MM,
+    DailyForecastDataExt,
+    HourlyForecastExt,
+    MultiModelDailyData,
+)
 from app.utils.wmo_codes import CLEAR_BELOW_PCT, PARTLY_UP_TO_PCT, resolve_daily_icon
 
 _T = TypeVar("_T")
@@ -132,6 +139,32 @@ def rain_band(precip_prob: float | None) -> RainBand | None:
 def is_trend_day(day_index: int) -> bool:
     """Days 5 to 7 (indexes 4, 5 and 6) are a trend that can change."""
     return day_index >= TREND_FIRST_INDEX
+
+
+def with_calendar_day_rain(
+    daily_multi: MultiModelDailyData, merged_hourly: HourlyForecastExt | None
+) -> MultiModelDailyData:
+    """`daily_multi` with ECMWF's daily rain added up from its hours, by local date.
+
+    `merged_hourly` is the series of `hourly_series.py`; None when ECMWF's hours did not arrive.
+    Open-Meteo's daily amount of `ecmwf_ifs025` runs from 21:00 to 21:00 (Argentine time), so late
+    evening rain went to the next day. Its code and wind, and GFS's rain, already follow the calendar
+    day. A date without its 24 hourly amounts keeps the daily one. Returns new objects.
+    """
+    ecmwf = daily_multi.models.get(ECMWF_KEY)
+    if ecmwf is None or merged_hourly is None:
+        return daily_multi
+    hours_by_date: dict[str, list[float]] = {}
+    for date_str, amount in zip(merged_hourly.dates, merged_hourly.precipitations):
+        if amount is not None:
+            hours_by_date.setdefault(date_str, []).append(amount)
+    totals = {day: round(sum(hours), 2) for day, hours in hours_by_date.items() if len(hours) == 24}
+    precip_sum = [
+        totals.get(date_str, _at(ecmwf.precip_sum, index)) for index, date_str in enumerate(ecmwf.dates)
+    ]
+    return replace(
+        daily_multi, models={**daily_multi.models, ECMWF_KEY: replace(ecmwf, precip_sum=precip_sum)}
+    )
 
 
 # ---------------------------------------------------------------------------

@@ -619,6 +619,16 @@ class TestToolsShareTheDashboardRain:
         noon = next(e for e in entries if e["hour_label"] == "12:00")
         assert noon["precip_mm"] == pytest.approx(6.0)                          # 3 h x 2.0 mm of ECMWF
         assert tool.json()["days"][0]["precip_mm"] == pytest.approx(48.0)       # 24 h x 2.0 mm of ECMWF
+        assert dashboard.json()["forecast_7d"][0]["precip_sum"] == pytest.approx(48.0)   # the daily row too
+
+    @pytest.mark.asyncio
+    async def test_without_the_ecmwf_hours_the_daily_row_keeps_its_own_amount(self, async_client: AsyncClient):
+        base = make_hourly(48, start=_today_midnight(), precipitations=_all_hours(48, 1.0))
+        daily = _make_multi_model(start=datetime.now(AR).date()).models["ecmwf_ifs025"].precip_sum[0]
+
+        response = await _get_dashboard(async_client, base=base, ecmwf={"side_effect": RuntimeError("boom")})
+
+        assert response.json()["forecast_7d"][0]["precip_sum"] == pytest.approx(daily)
 
     @pytest.mark.asyncio
     async def test_fire_risk_takes_the_rain_of_ecmwf(self):
