@@ -999,61 +999,66 @@ class TestGetSmnAlertas:
         assert result.available is False
         assert result.alertas == []
 
-    async def test_slow_documents_are_cut_off_and_retried_alone(
+    async def test_running_out_of_time_never_cancels_a_download_in_flight(
         self, clock: _Clock, monkeypatch: pytest.MonkeyPatch
     ):
+        # A cancelled request can stay stuck in the shared httpx pool for good: 40 of them
+        # left the whole API without outgoing connections on 2026-12-23.
         monkeypatch.setattr(mod, "_DOCUMENTS_BUDGET_SECONDS", 0.2)
-        snow_requests = 0
+        monkeypatch.setattr(mod, "_MAX_CONCURRENT_DOCUMENTS", 1)
+        cancelled = False
 
-        async def slow_the_first_time(request: httpx.Request) -> httpx.Response:
-            nonlocal snow_requests
-            snow_requests += 1
-            if snow_requests == 1:
-                await asyncio.sleep(5)
-            return httpx.Response(200, content=_load(SNOW_SEVERE))
+        async def slow(request: httpx.Request) -> httpx.Response:
+            nonlocal cancelled
+            try:
+                await asyncio.sleep(0.4)
+            except asyncio.CancelledError:
+                cancelled = True
+                raise
+            return httpx.Response(200, content=_load(STORM_SEVERE))
 
         with respx.mock(assert_all_called=False) as mock:
             mock.get(_FEED_URL).mock(
                 return_value=_feed_response(STORM_SEVERE, SNOW_SEVERE)
             )
-            severe = _doc_route(mock, STORM_SEVERE)
-            mock.get(_url(SNOW_SEVERE)).mock(side_effect=slow_the_first_time)
+            storm = mock.get(_url(STORM_SEVERE)).mock(side_effect=slow)
+            snow = _doc_route(mock, SNOW_SEVERE)
             first = await get_smn_alertas()
+            started_after_time_was_up = snow.call_count
             clock.advance(61)
             second = await get_smn_alertas()
 
+        assert cancelled is False
+        assert started_after_time_was_up == 0
         assert first.available is False and first.alertas == []
         assert second.available is True
         assert [a.tipo for a in second.alertas] == ["Tormentas", "Nevadas"]
-        # The finished document stays cached; only the slow one is requested again.
-        assert severe.call_count == 1
-        assert snow_requests == 2
+        # The document that was in flight finished and stays cached.
+        assert storm.call_count == 1
+        assert snow.call_count == 1
 
     async def test_a_refresh_with_extra_passes_finishes_the_documents_the_first_one_left(
         self, clock: _Clock, monkeypatch: pytest.MonkeyPatch
     ):
         monkeypatch.setattr(mod, "_DOCUMENTS_BUDGET_SECONDS", 0.2)
-        snow_requests = 0
+        monkeypatch.setattr(mod, "_MAX_CONCURRENT_DOCUMENTS", 1)
 
-        async def slow_the_first_time(request: httpx.Request) -> httpx.Response:
-            nonlocal snow_requests
-            snow_requests += 1
-            if snow_requests == 1:
-                await asyncio.sleep(5)
-            return httpx.Response(200, content=_load(SNOW_SEVERE))
+        async def slow(request: httpx.Request) -> httpx.Response:
+            await asyncio.sleep(0.4)
+            return httpx.Response(200, content=_load(STORM_SEVERE))
 
         with respx.mock(assert_all_called=False) as mock:
             mock.get(_FEED_URL).mock(
                 return_value=_feed_response(STORM_SEVERE, SNOW_SEVERE)
             )
-            severe = _doc_route(mock, STORM_SEVERE)
-            mock.get(_url(SNOW_SEVERE)).mock(side_effect=slow_the_first_time)
+            storm = mock.get(_url(STORM_SEVERE)).mock(side_effect=slow)
+            snow = _doc_route(mock, SNOW_SEVERE)
             result = await get_smn_alertas(passes=2)
 
         assert result.available is True
         assert [a.tipo for a in result.alertas] == ["Tormentas", "Nevadas"]
-        assert severe.call_count == 1  # the second pass asks only for what is missing
-        assert snow_requests == 2
+        assert storm.call_count == 1  # the second pass asks only for what is missing
+        assert snow.call_count == 1
 
     async def test_extra_passes_stop_when_the_smn_says_too_many_requests(
         self, clock: _Clock
