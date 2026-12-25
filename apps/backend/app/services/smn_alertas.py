@@ -601,19 +601,30 @@ async def _fetch_documents(guids: list[str]) -> _Downloads:
 
     Documents that failed are left out of `fetched`; see `_Downloads` for the two classes
     of failure. After a 429 the documents not requested yet are skipped: they would be
-    refused too and every request counts against the SMN window. Stops waiting after
-    `_DOCUMENTS_BUDGET_SECONDS`: what finished is kept and the rest counts as transient.
+    refused too and every request counts against the SMN window. Starts no download after
+    `_DOCUMENTS_BUDGET_SECONDS`: the ones left count as transient.
+
+    A download in flight is never cancelled: a cancelled request can stay stuck in the shared
+    httpx pool, and on 2026-12-23 that left the whole API without outgoing connections. It ends
+    by its own `http_timeout_seconds` (which limits each network step, not the whole download), so a
+    pass may run somewhat over the budget.
     """
     semaphore = asyncio.Semaphore(_MAX_CONCURRENT_DOCUMENTS)
     fetched: dict[str, CapAlert] = {}
     content_failures: dict[str, str] = {}
     raw: dict[str, bytes] = {}
     rate_limited = False
+    clock = asyncio.get_running_loop().time
+    deadline = clock() + _DOCUMENTS_BUDGET_SECONDS
+    out_of_time = False
 
     async def one(guid: str) -> None:
-        nonlocal rate_limited
+        nonlocal rate_limited, out_of_time
         async with semaphore:
             if rate_limited:
+                return
+            if clock() >= deadline:
+                out_of_time = True
                 return
             try:
                 data, _ = await _get_bytes(guid, settings.smn_cap_document_max_bytes)
@@ -633,12 +644,8 @@ async def _fetch_documents(guids: list[str]) -> _Downloads:
                     str(exc)[:200],
                 )
 
-    try:
-        await asyncio.wait_for(
-            asyncio.gather(*(one(guid) for guid in guids)),
-            timeout=_DOCUMENTS_BUDGET_SECONDS,
-        )
-    except asyncio.TimeoutError:
+    await asyncio.gather(*(one(guid) for guid in guids))
+    if out_of_time:
         logger.warning(
             "smn_alertas: document downloads over budget (%d of %d finished)",
             len(fetched) + len(content_failures),
