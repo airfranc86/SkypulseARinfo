@@ -240,6 +240,7 @@ app.add_middleware(
     allow_credentials=False,   # API pública sin auth — credentials no necesarios
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type", "Accept"],
+    expose_headers=["X-Missing-Sources", "Retry-After"],
 )
 
 

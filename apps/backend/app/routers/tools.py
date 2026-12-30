@@ -19,8 +19,10 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 
+from app.core.config import settings
+from app.core.deadline import SourceTimeout, gather_within, mark_missing, unavailable, within
 from app.core.params import LatParam, LonParam, SOURCE_OPENMETEO_FORECAST, SOURCE_UNAVAILABLE
 from app.core.rate_limit import limiter
 from app.schemas.tools import (
@@ -32,11 +34,16 @@ from app.schemas.tools import (
     ToolResult,
 )
 from app.services import calculators, herramientas
-from app.services.hourly_series import get_hourly_series
+from app.services.hourly_series import get_hourly_series, peek_hourly_series
 from app.services.hourly_slots import current_temp_850
-from app.services.openmeteo import DASHBOARD_HOURLY_DAYS, HourlyForecastExt, get_hourly_forecast_ext
+from app.services.openmeteo import (
+    DASHBOARD_HOURLY_DAYS,
+    HourlyForecastExt,
+    get_hourly_forecast_ext,
+    peek_hourly_forecast_ext,
+)
 from app.services.tools_builder import daily_aggregates
-from app.services.weather_aggregator import aggregate_current
+from app.services.weather_aggregator import aggregate_current, peek_current_weather
 
 logger = logging.getLogger(__name__)
 
@@ -48,8 +55,11 @@ router = APIRouter()
 
 
 async def _hourly_or_503(lat: float, lon: float) -> HourlyForecastExt:
-    """La serie horaria de Open-Meteo; 503 si no llegó o vino vacía."""
-    om = await get_hourly_series(lat, lon)
+    """La serie horaria de Open-Meteo; 503 si no llegó (o no llegó a tiempo y no hay copia) o vino vacía."""
+    om = await within(
+        "hourly_forecast", get_hourly_series(lat, lon),
+        detail="forecast_unavailable", fallback=lambda: peek_hourly_series(lat, lon),
+    )
     if om is None or not om.timestamps:
         raise HTTPException(status_code=503, detail="forecast_unavailable")
     return om
@@ -96,7 +106,10 @@ async def get_sensacion_termica(
 ) -> FeelsLikeResponse:
     logger.info("GET /sensacion-termica lat=%.2f lon=%.2f", lat, lon)
 
-    weather = await aggregate_current(lat, lon)
+    weather = await within(
+        "current", aggregate_current(lat, lon),
+        detail="all_sources_unavailable", fallback=lambda: peek_current_weather(lat, lon),
+    )
 
     # aggregate_current lanza 503 si temp_c es None — pero defensivamente:
     if weather.temp_c is None:
@@ -132,6 +145,7 @@ async def get_sensacion_termica(
 @limiter.limit("30/minute")
 async def get_cota_de_nieve(
     request: Request,
+    response: Response,
     lat: LatParam,
     lon: LonParam,
 ) -> SnowLevelResponse:
@@ -145,14 +159,32 @@ async def get_cota_de_nieve(
     """
     logger.info("GET /cota-de-nieve lat=%.2f lon=%.2f", lat, lon)
 
-    # 1. Temperatura actual desde aggregate_current (hoy Open-Meteo; el SMN solo si smn_enabled)
-    weather = await aggregate_current(lat, lon)
+    # Temperatura actual (aggregate_current: hoy Open-Meteo; el SMN solo si smn_enabled) y, en paralelo y bajo el
+    # mismo plazo, temperatura en 850 hPa y altitud del punto: siempre de best_match, sin el pedido a ECMWF.
+    gathered = await gather_within(
+        settings.request_deadline_seconds,
+        {
+            "current": aggregate_current(lat, lon),
+            "hourly_forecast": get_hourly_forecast_ext(lat, lon, days=DASHBOARD_HOURLY_DAYS),
+        },
+        fallbacks={
+            "current": lambda: peek_current_weather(lat, lon),
+            "hourly_forecast": lambda: peek_hourly_forecast_ext(lat, lon, days=DASHBOARD_HOURLY_DAYS),
+        },
+    )
+    weather, om = gathered.values.values()
+    if isinstance(weather, SourceTimeout):
+        raise unavailable("weather_unavailable", *gathered.missing)
+    if isinstance(weather, BaseException):
+        raise weather
+    if isinstance(om, SourceTimeout):
+        om = None
+    elif isinstance(om, BaseException):
+        raise om
     if weather.temp_c is None:
         raise HTTPException(status_code=503, detail="weather_unavailable")
+    mark_missing(response, gathered.missing)
 
-    # 2. Temperatura en 850 hPa de la hora en curso y altitud del punto: siempre de best_match, así que
-    #    no hace falta el pedido a ECMWF.
-    om = await get_hourly_forecast_ext(lat, lon, days=DASHBOARD_HOURLY_DAYS)
     temp_850_hpa = current_temp_850(om, datetime.now(timezone.utc))
     source = SOURCE_OPENMETEO_FORECAST if temp_850_hpa is not None else SOURCE_UNAVAILABLE
 

@@ -78,6 +78,7 @@ _cache_lock = asyncio.Lock()
 # El timer se resuelve en cada llamada (lambda) para que los tests puedan reemplazar _now.
 _volcanes_cache: TLRUCache = TLRUCache(maxsize=1, ttu=_cache_ttu, timer=lambda: _now())
 _CACHE_KEY: Final = "oavv_volcanes"
+_last_response: VolcanesResponse | None = None  # outlives the TTL, for `peek_volcanes`
 
 # ---------------------------------------------------------------------------
 # Detección de color
@@ -154,6 +155,20 @@ async def _fetch_alert_image(client: httpx.AsyncClient, volcan_id: int) -> bytes
     return resp.content
 
 
+def _volcan(entry: dict, alert_level: AlertLevel) -> Volcan:
+    return Volcan(
+        id=entry["id"],
+        name=entry["name"],
+        province=entry["province"],
+        alert_level=alert_level,
+        alert_color_hex=ALERT_HEX[alert_level],
+        lat=entry["lat"],
+        lon=entry["lon"],
+        segemar_url=f"{_BASE_SEGEMAR}/{entry['slug']}/",
+        ranking=entry["ranking"],
+    )
+
+
 async def _fetch_all_volcanes() -> list[Volcan]:
     """Fetchea y analiza el nivel de alerta de todos los volcanes en paralelo."""
     client = get_client()
@@ -168,19 +183,7 @@ async def _fetch_all_volcanes() -> list[Volcan]:
         else:
             alert_level = _detect_alert_level(result)
 
-        volcanes.append(
-            Volcan(
-                id=entry["id"],
-                name=entry["name"],
-                province=entry["province"],
-                alert_level=alert_level,
-                alert_color_hex=ALERT_HEX[alert_level],
-                lat=entry["lat"],
-                lon=entry["lon"],
-                segemar_url=f"{_BASE_SEGEMAR}/{entry['slug']}/",
-                ranking=entry["ranking"],
-            )
-        )
+        volcanes.append(_volcan(entry, alert_level))
     return volcanes
 
 # ---------------------------------------------------------------------------
@@ -209,4 +212,17 @@ async def get_volcanes() -> VolcanesResponse:
             available=len(with_data) == len(volcanes),
         )
         _volcanes_cache[_CACHE_KEY] = response
+        global _last_response
+        _last_response = response
         return response
+
+
+def peek_volcanes() -> VolcanesResponse:
+    """What to answer while OAVV is slow: the last response, or the catalog with no data.
+
+    Always ``available=False``: the levels were not verified for this request.
+    """
+    if _last_response is not None:
+        return _last_response.model_copy(update={"available": False})
+    volcanes = [_volcan(entry, "sin_datos") for entry in _CATALOG]
+    return VolcanesResponse(total=0, has_active_alert=False, volcanes=volcanes, available=False)

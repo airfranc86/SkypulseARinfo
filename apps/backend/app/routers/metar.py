@@ -14,6 +14,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.core.config import settings
+from app.core.deadline import within
 from app.core.counter import seconds_until_next_cycle
 from app.core.params import LatParam, LonParam
 from app.core.rate_limit import client_key, limiter
@@ -62,7 +63,11 @@ async def get_metar(
         raise HTTPException(status_code=422, detail="invalid_icao")
 
     try:
-        return await checkwx_svc.fetch_metar(code, kind=type, client=client_key(request))
+        return await within(
+            "checkwx",
+            checkwx_svc.fetch_metar(code, kind=type, client=client_key(request)),
+            detail="metar_unavailable",
+        )
     except checkwx_svc.CheckWXQuotaExceededError as exc:
         retry_after = seconds_until_next_cycle()
         raise HTTPException(
