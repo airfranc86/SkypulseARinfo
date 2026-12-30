@@ -22,7 +22,7 @@ import httpx
 from cachetools import TLRUCache
 from PIL import Image
 
-from app.core import usage_counter
+from app.core import cache_status, usage_counter
 from app.core.config import settings
 from app.core.http_client import get_client
 from app.schemas.volcanes import ALERT_HEX, AlertLevel, Volcan, VolcanesResponse
@@ -196,6 +196,7 @@ async def get_volcanes() -> VolcanesResponse:
     los volcanes con dato. Un resultado con fallos se cachea
     ``PARTIAL_CACHE_TTL_SECONDS``; uno completo, ``cache_ttl_volcanes_seconds``.
     """
+    cache_status.record(_CACHE_KEY in _volcanes_cache)
     async with _cache_lock:
         if _CACHE_KEY in _volcanes_cache:
             return _volcanes_cache[_CACHE_KEY]
