@@ -9,7 +9,7 @@ from typing import Final
 from cachetools import TTLCache
 from httpx import HTTPStatusError, TimeoutException as HttpxTimeout
 
-from app.core import usage_counter
+from app.core import cache_status, usage_counter
 from app.core.config import settings
 from app.core.http_client import get_client
 from app.schemas.earthquakes import EarthquakeEvent, EarthquakesResponse
@@ -96,6 +96,7 @@ async def get_recent_earthquakes(
     """
     features: list[dict] = []
     try:
+        cache_status.record(_CACHE_KEY in _event_cache)
         async with _cache_lock:
             if _CACHE_KEY in _event_cache:
                 features = _event_cache[_CACHE_KEY]

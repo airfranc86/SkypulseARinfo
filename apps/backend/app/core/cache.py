@@ -31,6 +31,8 @@ from typing import Awaitable, Callable, Generic, Protocol, TypeVar
 
 from cachetools import TTLCache
 
+from . import cache_status
+
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
@@ -201,10 +203,12 @@ class SingleFlightCache(Generic[T]):
                 self._hits += 1
                 logger.debug("%s cache hit: %s", self._name, key)
                 _report(outcome, True)
+                cache_status.record(True)
                 return self._cache[key]
 
             if key in self._failure_cache:
                 self._hits += 1
+                cache_status.record(True)  # a remembered failure: nothing is asked
                 stale = self._stale_get(key)
                 if stale is not None:
                     logger.debug("%s failure-cache hit — sirviendo stale: %s", self._name, key)
@@ -230,6 +234,7 @@ class SingleFlightCache(Generic[T]):
                 # El responsable se canceló (por ejemplo, su cliente cerró la conexión): no produjo nada. La
                 # cancelación es suya; quien espera pide el dato de nuevo y uno de ellos pasa a ser el responsable.
                 return await self.get_or_fetch(key, fetch, outcome=outcome, persist=persist)
+            cache_status.record(False)  # it waited for another request's fetch
             if waiter.error is not None:  # type: ignore[union-attr]
                 raise waiter.error  # type: ignore[union-attr]
             _report(outcome, waiter.from_cache)  # type: ignore[union-attr]
@@ -238,7 +243,7 @@ class SingleFlightCache(Generic[T]):
         # --- Camino de la coroutine responsable del fetch ---
         use_persistence = persist and self._persistence is not None
         try:
-            result = await fetch()
+            result = await cache_status.tracked_fetch(fetch, not_attempted=FetchRefused)
             fetched_ok = result is not None
             async with self._lock:
                 self._fetches += 1
