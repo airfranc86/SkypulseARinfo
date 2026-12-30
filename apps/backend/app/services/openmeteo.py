@@ -15,6 +15,7 @@ from app.services.openmeteo_source import (
     SeriesRequest,
     bind_caches,
     fetch_derived,
+    peek_derived,
     fetch_series,
     fetch_series_or_raise,
     peek_series,
@@ -299,6 +300,62 @@ class MultiModelDailyData:
     rain_consensus_per_day: list[str]          # etiqueta de consenso
 
 
+_CONSENSUS_MODELS = ("gfs_seamless", "ecmwf_ifs025")
+
+
+def _multi_model_key(lat: float, lon: float, days: int) -> dict[str, object]:
+    # The consensus makes no request of its own: it is cached as a value derived from the two model requests.
+    # Its key captures every input, including the hardcoded model list.
+    return {"latitude": lat, "longitude": lon, "forecast_days": days, "models": ",".join(_CONSENSUS_MODELS)}
+
+
+def _consensus(successful: dict[str, DailyForecastDataExt]) -> MultiModelDailyData:
+    """The day-by-day agreement of the models that answered (at least one)."""
+    # Calcular consenso por día
+    num_days = min(len(d.dates) for d in successful.values())
+    consensus_pct: list[float] = []
+    consensus_label: list[str] = []
+
+    for i in range(num_days):
+        votes_rain = sum(
+            1 for d in successful.values()
+            if i < len(d.precip_sum) and (d.precip_sum[i] or 0.0) > RAIN_VOTE_THRESHOLD_MM
+        )
+        total = len(successful)
+        pct_rain = (votes_rain / total) * 100
+        # Confianza = qué tan unánime es el voto (cercano a 0% o 100% = alta)
+        agreement = max(pct_rain, 100 - pct_rain)
+        consensus_pct.append(round(agreement, 1))
+
+        if votes_rain == 0:
+            label = "all_agree_dry"
+        elif votes_rain == total:
+            label = "all_agree_rain"
+        elif votes_rain == 1:
+            label = "majority_dry"
+        elif votes_rain == total - 1:
+            label = "majority_rain"
+        else:
+            label = "split"
+        consensus_label.append(label)
+
+    return MultiModelDailyData(
+        models=successful,
+        consensus_pct_per_day=consensus_pct,
+        rain_consensus_per_day=consensus_label,
+    )
+
+
+def peek_multi_model_daily(lat: float, lon: float, days: int = 7) -> MultiModelDailyData | None:
+    """What the cache has of `get_multi_model_daily`, asking nobody. With only one model cached, built from that one."""
+    cached = peek_derived(_multi_model_key(lat, lon, days), CacheLevel.FORECAST)
+    if cached is not None:
+        return cached
+    models = {name: peek_series(_daily_request(lat, lon, days, name)) for name in _CONSENSUS_MODELS}
+    successful = {name: data for name, data in models.items() if data is not None}
+    return _consensus(successful) if successful else None
+
+
 async def get_multi_model_daily(
     lat: float,
     lon: float,
@@ -309,12 +366,10 @@ async def get_multi_model_daily(
     La caché del Fix 1 absorbe el doble de llamadas sin riesgo de rate-limit.
     Si ambos fallan retorna None; si solo uno falla, el consenso usa el modelo disponible.
     """
-    # The consensus makes no request of its own: it is cached as a value derived from the two model requests.
-    # Its key captures every input, including the hardcoded model list.
-    key = {"latitude": lat, "longitude": lon, "forecast_days": days, "models": "gfs_seamless,ecmwf_ifs025"}
+    key = _multi_model_key(lat, lon, days)
 
     async def _fetch() -> MultiModelDailyData | None:
-        model_names = ["gfs_seamless", "ecmwf_ifs025"]
+        model_names = list(_CONSENSUS_MODELS)
         tasks = [_daily_forecast_ext_or_raise(lat, lon, days, m) for m in model_names]
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
@@ -339,39 +394,7 @@ async def get_multi_model_daily(
             logger.warning("get_multi_model_daily: todos los modelos fallaron para (%s, %s)", lat, lon)
             return None
 
-        # Calcular consenso por día
-        num_days = min(len(d.dates) for d in successful.values())
-        consensus_pct: list[float] = []
-        consensus_label: list[str] = []
-
-        for i in range(num_days):
-            votes_rain = sum(
-                1 for d in successful.values()
-                if i < len(d.precip_sum) and (d.precip_sum[i] or 0.0) > RAIN_VOTE_THRESHOLD_MM
-            )
-            total = len(successful)
-            pct_rain = (votes_rain / total) * 100
-            # Confianza = qué tan unánime es el voto (cercano a 0% o 100% = alta)
-            agreement = max(pct_rain, 100 - pct_rain)
-            consensus_pct.append(round(agreement, 1))
-
-            if votes_rain == 0:
-                label = "all_agree_dry"
-            elif votes_rain == total:
-                label = "all_agree_rain"
-            elif votes_rain == 1:
-                label = "majority_dry"
-            elif votes_rain == total - 1:
-                label = "majority_rain"
-            else:
-                label = "split"
-            consensus_label.append(label)
-
-        return MultiModelDailyData(
-            models=successful,
-            consensus_pct_per_day=consensus_pct,
-            rain_consensus_per_day=consensus_label,
-        )
+        return _consensus(successful)
 
     # Sin persistir (el valor por defecto de `fetch_derived`): el consenso se recalcula desde los dos modelos, que
     # ya se guardan cada uno. Guardarlo también duplicaría el espacio y "renovaría" la edad de un dato servido

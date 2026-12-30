@@ -17,11 +17,12 @@ el asistente de Mora).
 """
 from __future__ import annotations
 
-import asyncio
 import logging
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request, Response
 
+from app.core.config import settings
+from app.core.deadline import SourceTimeout, gather_within, mark_missing, unavailable
 from app.core.params import LatParam, LonParam
 from app.core.rate_limit import limiter
 from app.schemas.niebla import NieblaResponse
@@ -29,8 +30,12 @@ from app.services import niebla as niebla_servicio
 from app.services.openmeteo import (
     get_visibility_forecast,
     get_fog_inference_forecast,
+    parse_fog_inference,
+    parse_visibility_forecast,
+    peek_niebla,
 )
 from app.services.reportes_aeronauticos import get_nearest_metar_visibility, get_nearest_taf_hourly
+from app.services.reportes_aeronauticos.metar import peek_nearest_metar_visibility
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +50,7 @@ router = APIRouter()
 @limiter.limit("30/minute")
 async def get_niebla(
     request: Request,
+    response: Response,
     lat: LatParam,
     lon: LonParam,
 ) -> NieblaResponse:
@@ -56,16 +62,32 @@ async def get_niebla(
     """
     logger.info("GET /api/niebla lat=%.4f lon=%.4f", lat, lon)
 
-    # Lanzar todas las fuentes en paralelo
-    metar_result, vis, taf_slots, fog_slots = await asyncio.gather(
-        get_nearest_metar_visibility(lat, lon),
-        get_visibility_forecast(lat, lon),
-        get_nearest_taf_hourly(lat, lon, hours=12),
-        get_fog_inference_forecast(lat, lon, hours=12),
+    # Todas las fuentes en paralelo, bajo un plazo total (core/deadline.py)
+    gathered = await gather_within(
+        settings.request_deadline_seconds,
+        {
+            "metar": get_nearest_metar_visibility(lat, lon),
+            "visibility_forecast": get_visibility_forecast(lat, lon),
+            "taf": get_nearest_taf_hourly(lat, lon, hours=12),
+            "fog_forecast": get_fog_inference_forecast(lat, lon, hours=12),
+        },
+        fallbacks={
+            "visibility_forecast": lambda: parse_visibility_forecast(peek_niebla(lat, lon)),
+            "fog_forecast": lambda: parse_fog_inference(peek_niebla(lat, lon), 12),
+        },
     )
+    for value in gathered.values.values():
+        if isinstance(value, BaseException) and not isinstance(value, SourceTimeout):
+            raise value
+    metar_result, vis, taf_slots, fog_slots = (
+        None if isinstance(value, SourceTimeout) else value for value in gathered.values.values()
+    )
+    if metar_result is None:
+        metar_result = peek_nearest_metar_visibility(lat, lon)  # estación y distancia, sin pedir nada
 
     respuesta = niebla_servicio.armar_niebla(metar_result, vis, taf_slots, fog_slots)
     # Necesitamos al menos alguna fuente de visibilidad actual
     if respuesta is None:
-        raise HTTPException(status_code=503, detail="visibility_unavailable")
+        raise unavailable("visibility_unavailable", *gathered.missing)
+    mark_missing(response, gathered.missing)
     return respuesta
