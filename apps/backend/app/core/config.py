@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     smn_max_distance_km: float = 80.0
     smn_max_age_minutes: int = 90
     http_timeout_seconds: float = 5.0
+    # Total a read route waits for its external sources before answering with what it has (see `core/deadline.py`).
+    # ASSUMED value: no measurement backs it yet. It does not cancel anything, so the HTTP timeouts still apply.
+    request_deadline_seconds: float = Field(default=2.5, gt=0)
     cache_ttl_seconds: int = 600           # 10 minutos — clima SMN
     cache_ttl_earthquakes_seconds: int = 300    # 5 minutos — USGS sismos (era 6h, causaba datos obsoletos)
     cache_ttl_volcanes_seconds: int = 7200      # 2 horas — OAVV volcanes

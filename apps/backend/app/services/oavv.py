@@ -81,6 +81,7 @@ _volcanes_cache: TLRUCache = TLRUCache(maxsize=1, ttu=_cache_ttu, timer=lambda: 
 _CACHE_KEY: Final = "oavv_volcanes"
 # Cuándo vence la entrada guardada (reloj de `_now`): solo lo mira la precarga.
 _expires_at = 0.0
+_last_response: VolcanesResponse | None = None  # outlives the TTL, for `peek_volcanes`
 
 # ---------------------------------------------------------------------------
 # Detección de color
@@ -157,6 +158,20 @@ async def _fetch_alert_image(client: httpx.AsyncClient, volcan_id: int) -> bytes
     return resp.content
 
 
+def _volcan(entry: dict, alert_level: AlertLevel) -> Volcan:
+    return Volcan(
+        id=entry["id"],
+        name=entry["name"],
+        province=entry["province"],
+        alert_level=alert_level,
+        alert_color_hex=ALERT_HEX[alert_level],
+        lat=entry["lat"],
+        lon=entry["lon"],
+        segemar_url=f"{_BASE_SEGEMAR}/{entry['slug']}/",
+        ranking=entry["ranking"],
+    )
+
+
 async def _fetch_all_volcanes() -> list[Volcan]:
     """Fetchea y analiza el nivel de alerta de todos los volcanes en paralelo."""
     client = get_client()
@@ -171,19 +186,7 @@ async def _fetch_all_volcanes() -> list[Volcan]:
         else:
             alert_level = _detect_alert_level(result)
 
-        volcanes.append(
-            Volcan(
-                id=entry["id"],
-                name=entry["name"],
-                province=entry["province"],
-                alert_level=alert_level,
-                alert_color_hex=ALERT_HEX[alert_level],
-                lat=entry["lat"],
-                lon=entry["lon"],
-                segemar_url=f"{_BASE_SEGEMAR}/{entry['slug']}/",
-                ranking=entry["ranking"],
-            )
-        )
+        volcanes.append(_volcan(entry, alert_level))
     return volcanes
 
 # ---------------------------------------------------------------------------
@@ -199,7 +202,7 @@ async def get_volcanes() -> VolcanesResponse:
     los volcanes con dato. Un resultado con fallos se cachea
     ``PARTIAL_CACHE_TTL_SECONDS``; uno completo, ``cache_ttl_volcanes_seconds``.
     """
-    global _expires_at
+    global _expires_at, _last_response
     horizonte = horizonte_de_refresco()
     # Con copia vigente nadie espera el candado: la precarga puede tenerlo mientras la renueva.
     cached = _volcanes_cache.get(_CACHE_KEY)
@@ -224,4 +227,16 @@ async def get_volcanes() -> VolcanesResponse:
             return cached
         _volcanes_cache[_CACHE_KEY] = response
         _expires_at = _cache_ttu(_CACHE_KEY, response, _now())
+        _last_response = response
         return response
+
+
+def peek_volcanes() -> VolcanesResponse:
+    """What to answer while OAVV is slow: the last response, or the catalog with no data.
+
+    Always ``available=False``: the levels were not verified for this request.
+    """
+    if _last_response is not None:
+        return _last_response.model_copy(update={"available": False})
+    volcanes = [_volcan(entry, "sin_datos") for entry in _CATALOG]
+    return VolcanesResponse(total=0, has_active_alert=False, volcanes=volcanes, available=False)

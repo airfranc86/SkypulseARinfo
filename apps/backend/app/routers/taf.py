@@ -15,6 +15,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
+from app.core.deadline import within
 from app.core.rate_limit import limiter
 from app.schemas.taf import TafDecoded
 from app.services.reportes_aeronauticos import (
@@ -40,7 +41,7 @@ async def get_taf(
     if code is None:
         raise HTTPException(status_code=422, detail="invalid_icao")
     try:
-        entry = await fetch_taf_entry(code)
+        entry = await within("taf", fetch_taf_entry(code), detail="taf_unavailable")
     except TafBusyError as exc:
         # Debug on purpose: during a pause or a sweep every request lands here (the budget logs a summary a minute).
         logger.debug("GET /api/taf %s: AWC request refused, retry in %d s", code, exc.retry_after)

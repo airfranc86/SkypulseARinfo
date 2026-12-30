@@ -112,6 +112,21 @@ async def _openmeteo_response(
         raise HTTPException(status_code=503, detail="all_sources_unavailable")
 
     # `stale` mide la edad de NUESTRO dato (fetched_at), no la hora que reporta Open-Meteo.
+    return _from_openmeteo(lat, lon, om, reason, now, cache_hit=cache_outcome.hit)
+
+
+def peek_current_weather(lat: float, lon: float) -> WeatherCurrentResponse | None:
+    """The Open-Meteo "now" the cache already has, without asking anyone. None when there is no usable copy."""
+    om = openmeteo.peek_current(lat, lon)
+    if om is None or not _has_readings(om):
+        return None
+    reason: SourceReason = "smn_unavailable" if settings.smn_enabled else "smn_disabled"
+    return _from_openmeteo(lat, lon, om, reason, datetime.now(timezone.utc), cache_hit=True)
+
+
+def _from_openmeteo(
+    lat: float, lon: float, om: OpenMeteoCurrent, reason: SourceReason, now: datetime, *, cache_hit: bool
+) -> WeatherCurrentResponse:
     stale = (now - om.fetched_at) > _OPENMETEO_STALE_AFTER
     if stale:
         logger.warning(
@@ -124,7 +139,7 @@ async def _openmeteo_response(
         reason=reason,
         station=None,
         fetched_at=om.fetched_at,
-        cache_hit=cache_outcome.hit,
+        cache_hit=cache_hit,
         stale=stale,
         observed_at=om.observed_at,
     )

@@ -6,6 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
 
+from app.core.deadline import within
 from app.core.params import LatParam, LonParam
 from app.core.rate_limit import limiter
 from app.schemas.earthquakes import EarthquakesResponse
@@ -37,4 +38,7 @@ async def get_recent(
     ] = 500.0,
 ) -> EarthquakesResponse:
     logger.info("GET /earthquakes/recent lat=%.2f lon=%.2f radius=%.0f", lat, lon, radius_km)
-    return await get_recent_earthquakes(lat, lon, radius_km)
+    # No cached fallback: an empty list would read as "no earthquakes".
+    return await within(
+        "earthquakes", get_recent_earthquakes(lat, lon, radius_km), detail="earthquakes_unavailable",
+    )

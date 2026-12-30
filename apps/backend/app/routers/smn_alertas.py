@@ -5,11 +5,12 @@ from __future__ import annotations
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 
+from app.core.deadline import mark_missing, within
 from app.core.rate_limit import limiter
 from app.schemas.smn_alertas import SmnAlertasResponse
-from app.services.smn_alertas import filtrar_por_area, get_smn_alertas
+from app.services.smn_alertas import filtrar_por_area, get_smn_alertas, peek_smn_alertas
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +35,7 @@ router = APIRouter()
 @limiter.limit("30/minute")
 async def get_alertas_smn(
     request: Request,
+    response: Response,
     lat: Annotated[
         float | None, Query(ge=-90, le=90, description="Latitud del punto a consultar")
     ] = None,
@@ -59,7 +61,14 @@ async def get_alertas_smn(
     logger.info(
         "GET /alertas-smn located=%s area_filter=%s", lat is not None, bool(area)
     )
-    result = await get_smn_alertas(lat=lat, lon=lon)
+    # Late: answer with what is in memory; `available=False` there means "unknown", never "no alerts". The
+    # refresh keeps running and fills the memory for the next request.
+    result = await within(
+        "smn_alerts", get_smn_alertas(lat=lat, lon=lon),
+        detail="smn_alerts_unavailable", fallback=lambda: peek_smn_alertas(lat=lat, lon=lon),
+    )
+    if not result.available:
+        mark_missing(response, ["smn_alerts"])
     if area and area.strip():
         result = result.model_copy(
             update={"alertas": filtrar_por_area(result.alertas, area)}
