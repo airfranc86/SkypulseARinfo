@@ -268,3 +268,41 @@ async def test_http_a_cancelled_call_outside_a_pause_leaves_the_pause_closed(cou
     await _cancel(task)
     assert counted == ["open_meteo"]
     assert pause.remaining() == 0.0 and pause.allow_request() is True and pause.allow_request() is True
+
+
+# ---------------------------------------------------------------------------
+# Own egress proxy (infra/openmeteo-proxy): Render's outbound IP is shared and Open-Meteo limits by IP
+# ---------------------------------------------------------------------------
+
+PROXY_URL = "https://proxy.example.workers.dev/v1/forecast"
+
+
+async def test_http_proxy_secret_goes_in_a_header_and_never_in_the_url(monkeypatch, counted) -> None:
+    monkeypatch.setattr(settings, "openmeteo_base_url", PROXY_URL)
+    monkeypatch.setattr(settings, "openmeteo_proxy_secret", "s3cret")
+    with respx.mock as router:
+        route = router.get(PROXY_URL).mock(return_value=httpx.Response(200, json={"ok": 1}))
+        assert await HttpOpenMeteoSource().get_json(PARAMS, "failed %s") == {"ok": 1}
+    request = route.calls[0].request
+    assert request.headers["X-Proxy-Secret"] == "s3cret"
+    assert "s3cret" not in str(request.url)
+
+
+async def test_http_without_a_proxy_secret_no_header_is_sent(om, counted) -> None:
+    om.mock(return_value=httpx.Response(200, json={"ok": 1}))
+    await HttpOpenMeteoSource().get_json(PARAMS, "failed %s")
+    assert "X-Proxy-Secret" not in om.calls[0].request.headers
+
+
+async def test_http_a_429_logs_the_reason_open_meteo_gives(om, counted, pause_clock, caplog) -> None:
+    om.mock(return_value=httpx.Response(429, json={"error": True, "reason": "Daily API request limit exceeded."}))
+    with caplog.at_level(logging.WARNING, logger=source_module.logger.name):
+        assert await HttpOpenMeteoSource().get_json(PARAMS, "failed %s") is None
+    assert "Daily API request limit exceeded." in caplog.text
+
+
+@pytest.mark.parametrize("body", [b"<html>nope</html>", b"[1]", b'{"reason": 5}', b""])
+async def test_http_a_429_without_a_readable_reason_still_opens_the_pause(body, om, counted, pause_clock) -> None:
+    om.mock(return_value=httpx.Response(429, content=body))
+    assert await HttpOpenMeteoSource().get_json(PARAMS, "failed %s") is None
+    assert pause.remaining() > 0

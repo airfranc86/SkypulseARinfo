@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     # usar el SMN. Apagado por defecto; activar con SMN_ENABLED=true si el feed vuelve a publicar.
     smn_enabled: bool = False
     openmeteo_base_url: str = "https://api.open-meteo.com/v1/forecast"
+    # Proxy propio (`infra/openmeteo-proxy`): Open-Meteo limita por IP y la salida de Render es compartida. Con
+    # OPENMETEO_BASE_URL apuntando al proxy, este secreto viaja en la cabecera `X-Proxy-Secret`. Vacío = sin proxy.
+    openmeteo_proxy_secret: str = ""
     usgs_base_url: str = "https://earthquake.usgs.gov/fdsnws/event/1/query"
     smn_max_distance_km: float = 80.0
     smn_max_age_minutes: int = 90
