@@ -79,9 +79,26 @@ _cache_lock = asyncio.Lock()
 # El timer se resuelve en cada llamada (lambda) para que los tests puedan reemplazar _now.
 _volcanes_cache: TLRUCache = TLRUCache(maxsize=1, ttu=_cache_ttu, timer=lambda: _now())
 _CACHE_KEY: Final = "oavv_volcanes"
+
+# Antigüedad máxima para responder con la última copia mientras se vuelve a consultar en segundo plano.
+# VALORES SUPUESTOS: 6 h una respuesta completa (el nivel de alerta volcánica cambia en días) y 10 min una
+# con volcanes "sin_datos".
+SWR_MAX_AGE_SECONDS: Final = 6 * 3600
+PARTIAL_SWR_MAX_AGE_SECONDS: Final = 600
+_last: tuple[VolcanesResponse, float] | None = None   # (respuesta, cuándo se trajo)
+_refresh_task: asyncio.Task | None = None
 # Cuándo vence la entrada guardada (reloj de `_now`): solo lo mira la precarga.
 _expires_at = 0.0
-_last_response: VolcanesResponse | None = None  # outlives the TTL, for `peek_volcanes`
+
+
+def reset_cache() -> None:
+    """Olvida todo lo leído (tests)."""
+    global _last, _refresh_task, _cache_lock, _expires_at
+    _volcanes_cache.clear()
+    _last = None
+    _refresh_task = None
+    _expires_at = 0.0
+    _cache_lock = asyncio.Lock()
 
 # ---------------------------------------------------------------------------
 # Detección de color
@@ -193,6 +210,20 @@ async def _fetch_all_volcanes() -> list[Volcan]:
 # Punto de entrada público
 # ---------------------------------------------------------------------------
 
+def _refresh_in_background() -> None:
+    """Un solo refresco a la vez; la tarea queda referenciada hasta que termina."""
+    global _refresh_task
+    if _refresh_task is not None and not _refresh_task.done():
+        return
+
+    def _report_failure(task: asyncio.Task) -> None:
+        if not task.cancelled() and task.exception() is not None:
+            logger.warning("OAVV: falló el refresco en segundo plano: %s", type(task.exception()).__name__)
+
+    _refresh_task = asyncio.create_task(_refresh())
+    _refresh_task.add_done_callback(_report_failure)
+
+
 async def get_volcanes() -> VolcanesResponse:
     """Retorna el estado de alerta de todos los volcanes monitoreados por OAVV.
 
@@ -202,13 +233,29 @@ async def get_volcanes() -> VolcanesResponse:
     los volcanes con dato. Un resultado con fallos se cachea
     ``PARTIAL_CACHE_TTL_SECONDS``; uno completo, ``cache_ttl_volcanes_seconds``.
     """
-    global _expires_at, _last_response
-    horizonte = horizonte_de_refresco()
-    # Con copia vigente nadie espera el candado: la precarga puede tenerlo mientras la renueva.
     cached = _volcanes_cache.get(_CACHE_KEY)
-    cache_status.record(cached is not None)
-    if cached is not None and horizonte is None:
+    # La precarga renueva lo que está por vencer y nunca se conforma con la copia vencida.
+    if horizonte_de_refresco() is not None:
+        cache_status.record(cached is not None)
+        return await _refresh()
+    # Con copia vigente nadie espera el candado: la precarga puede tenerlo mientras la renueva.
+    if cached is not None:
+        cache_status.record(True)
         return cached
+    if _last is not None:
+        response, fetched_at = _last
+        max_age = SWR_MAX_AGE_SECONDS if response.available else PARTIAL_SWR_MAX_AGE_SECONDS
+        if _now() - fetched_at <= max_age:
+            _refresh_in_background()
+            cache_status.record(True)
+            return response
+    cache_status.record(False)
+    return await _refresh()
+
+
+async def _refresh() -> VolcanesResponse:
+    global _last, _expires_at
+    horizonte = horizonte_de_refresco()
     async with _cache_lock:
         cached = _volcanes_cache.get(_CACHE_KEY)
         if cached is not None and (horizonte is None or _expires_at - _now() >= horizonte):
@@ -227,7 +274,7 @@ async def get_volcanes() -> VolcanesResponse:
             return cached
         _volcanes_cache[_CACHE_KEY] = response
         _expires_at = _cache_ttu(_CACHE_KEY, response, _now())
-        _last_response = response
+        _last = (response, _now())
         return response
 
 
@@ -236,7 +283,7 @@ def peek_volcanes() -> VolcanesResponse:
 
     Always ``available=False``: the levels were not verified for this request.
     """
-    if _last_response is not None:
-        return _last_response.model_copy(update={"available": False})
+    if _last is not None:
+        return _last[0].model_copy(update={"available": False})
     volcanes = [_volcan(entry, "sin_datos") for entry in _CATALOG]
     return VolcanesResponse(total=0, has_active_alert=False, volcanes=volcanes, available=False)

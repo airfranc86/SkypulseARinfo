@@ -826,3 +826,25 @@ def awc_budget_clock(monkeypatch) -> FakeClock:
     clock = FakeClock()
     monkeypatch.setattr(awc_budget, "_budget_now", clock)
     return clock
+
+
+@pytest.fixture(autouse=True)
+def swr_off_by_default(request, monkeypatch):
+    """La suite ejercita el pedido, el fallo y los TTL sin stale-while-revalidate; los tests marcados `swr` lo dejan puesto."""
+    from cachetools import TTLCache
+
+    from app.services import checkwx, oavv, openmeteo, smn_alertas
+    from app.services.reportes_aeronauticos import awc_metar, taf
+
+    oavv.reset_cache()
+    smn_alertas.reset_cache()
+    if request.node.get_closest_marker("swr") is None:
+        for cache in (openmeteo._CACHE_CURRENT, openmeteo._CACHE_FORECAST, openmeteo._CACHE_NOWCAST,
+                      awc_metar.metar_entries_cache, taf._taf_cache):
+            monkeypatch.setattr(cache, "_swr_ttl", None)
+        monkeypatch.setattr(smn_alertas, "_SWR_MAX_AGE_SECONDS", -1.0)
+        monkeypatch.setattr(oavv, "SWR_MAX_AGE_SECONDS", -1)
+        monkeypatch.setattr(oavv, "PARTIAL_SWR_MAX_AGE_SECONDS", -1)
+        for name in ("_metar_last", "_taf_last"):
+            monkeypatch.setattr(checkwx, name, TTLCache(maxsize=1, ttl=0))
+    yield

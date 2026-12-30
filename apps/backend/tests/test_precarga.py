@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -18,7 +19,7 @@ from app.core import sampling
 from app.core.config import Settings, settings
 from app.core.refresco import refrescando
 from app.core.rate_limit_pause import openmeteo_pause
-from app.services import openmeteo_budget, precarga
+from app.services import openmeteo, openmeteo_budget, precarga
 from app.services.reportes_aeronauticos import awc_budget
 from tests.conftest import OPENMETEO_SAMPLE_PAYLOAD, FakeClock
 from tests.qstash_helpers import CLAVE_ACTUAL, CLAVE_SIGUIENTE, URL_EVALUAR, firmar
@@ -272,3 +273,87 @@ async def test_nobody_waits_for_the_smn_refresh_the_job_is_doing(monkeypatch) ->
 def test_the_job_is_not_counted_as_a_user_read() -> None:
     assert sampling.traffic_kind(RUTA) == "job"
     assert sampling.traces_sampler({"asgi_scope": {"path": RUTA}}) == sampling.ALERT_JOB_SAMPLE_RATE
+
+
+# --- Con stale-while-revalidate puesto: la precarga renueva, no se queda con la copia vencida --------
+
+@pytest.mark.swr
+async def test_the_job_waits_for_new_data_where_a_person_gets_the_expired_copy() -> None:
+    clock = FakeClock()
+    cache: SingleFlightCache[int] = SingleFlightCache(maxsize=4, ttl=600, swr_ttl=10_800)
+    cache._cache = TTLCache(maxsize=4, ttl=600, timer=clock)
+    valores = iter(range(10))
+
+    async def fetch() -> int:
+        return next(valores)
+
+    assert await cache.get_or_fetch("k", fetch) == 0
+    clock.advance(700)  # vencida, pero dentro de la ventana de copia vencida
+    with refrescando(90):
+        assert await cache.get_or_fetch("k", fetch) == 1
+    assert await cache.get_or_fetch("k", fetch) == 1  # y quedó guardada como vigente
+    await cache.flush_refreshes()
+    assert await cache.get_or_fetch("k", fetch) == 1  # no quedó ningún refresco en segundo plano
+
+
+@pytest.mark.swr
+async def test_a_derived_value_is_rebuilt_from_new_series_by_the_job() -> None:
+    clock = FakeClock()
+    series: SingleFlightCache[int] = SingleFlightCache(maxsize=4, ttl=600, swr_ttl=10_800)
+    derivados: SingleFlightCache[int] = SingleFlightCache(maxsize=4, ttl=600, swr_ttl=10_800)
+    for cache in (series, derivados):
+        cache._cache = TTLCache(maxsize=4, ttl=600, timer=clock)
+    valores = iter(range(10))
+
+    async def serie() -> int:
+        return next(valores)
+
+    async def derivado() -> int:
+        return await series.get_or_fetch("s", serie) * 10
+
+    assert await derivados.get_or_fetch("d", derivado, persist=False) == 0
+    clock.advance(700)
+    with refrescando(90):
+        assert await derivados.get_or_fetch("d", derivado, persist=False) == 10
+    assert "d" in derivados._cache
+
+
+@pytest.mark.swr
+async def test_the_job_gets_the_new_volcano_read_not_the_last_one() -> None:
+    with respx.mock() as mock:
+        ruta = mock.get(url__startswith=oavv._BASE_ALERT_URL)
+        ruta.mock(return_value=Response(200, content=_png((148, 205, 126))))
+        assert not (await oavv.get_volcanes()).has_active_alert
+        oavv._volcanes_cache.clear()  # venció; `_last` sigue ahí
+        ruta.mock(return_value=Response(200, content=_png((255, 0, 0))))
+        with refrescando(90):
+            renovada = await oavv.get_volcanes()
+    assert renovada.has_active_alert
+
+
+@pytest.mark.swr
+async def test_the_job_waits_for_a_new_smn_read() -> None:
+    with respx.mock() as mock:
+        feed = mock.get(url__startswith=settings.smn_cap_feed_url).mock(
+            return_value=Response(200, content=b'<rss version="2.0"><channel></channel></rss>')
+        )
+        assert (await smn_alertas.get_smn_alertas()).available
+        smn_alertas._state = replace(smn_alertas._state, next_attempt_at=0.0)  # toca releer
+        with refrescando(90):
+            assert (await smn_alertas.get_smn_alertas()).available
+        assert feed.call_count == 2
+
+
+@pytest.mark.swr
+@pytest.mark.live_current_observation
+@pytest.mark.live_hourly_ecmwf
+async def test_a_later_run_goes_upstream_again_for_what_expired(fuentes, monkeypatch) -> None:
+    monkeypatch.setattr(settings, "precarga_puntos", "-31.4135,-64.181")
+    assert (await precarga.precargar())["estado"] == "completa"
+    for cache in (openmeteo._CACHE_CURRENT, openmeteo._CACHE_FORECAST, openmeteo._CACHE_NOWCAST):
+        cache._cache.clear()  # vence lo vigente; las copias para servir vencido quedan
+    oavv._volcanes_cache.clear()
+    smn_alertas._state = replace(smn_alertas._state, next_attempt_at=0.0)
+
+    assert (await precarga.precargar())["estado"] == "completa"
+    assert (fuentes.om.call_count, fuentes.volcanes.call_count, fuentes.smn.call_count) == (10, 20, 2)

@@ -223,10 +223,14 @@ class _FeedState:
     previous_complete_at: float | None = None  # monotonic seconds
 
 
+# Antigüedad máxima de la última lectura para responder con ella mientras se refresca en segundo plano.
+# VALOR SUPUESTO: el TTL de 30 min más 15. Más vieja que esto, el pedido espera al SMN como antes.
+# Los avisos vencidos (`fecha_hasta`) se descartan en cada respuesta, también con la copia.
+_SWR_MAX_AGE_SECONDS: Final = 2700.0
+
 _state: _FeedState = _FeedState()
 _cache_lock = asyncio.Lock()
-# True mientras la precarga está releyendo el feed: quien ya tiene una copia verificada no la espera.
-_refresco_en_fondo = False
+_refresh_task: asyncio.Task | None = None
 
 
 def _utcnow() -> datetime:
@@ -239,8 +243,8 @@ def _monotonic() -> float:
 
 def reset_cache() -> None:
     """Forget everything read so far (used by tests; also drops the lock, which binds to a loop)."""
-    global _state, _cache_lock, _refresco_en_fondo
-    _refresco_en_fondo = False
+    global _state, _cache_lock, _refresh_task
+    _refresh_task = None
     _state = _FeedState()
     _cache_lock = asyncio.Lock()
 
@@ -952,8 +956,17 @@ def _refresh_soon(state: _FeedState, now: float, horizonte: float | None) -> boo
     return state.next_attempt_at - now < horizonte
 
 
+def _refresh_needed(state: _FeedState, now: float) -> bool:
+    return _refresh_due(state, now) or _refresh_soon(state, now, horizonte_de_refresco())
+
+
+def _read_at(state: _FeedState) -> float | None:
+    """When the read that answers for this state was made."""
+    return state.last_feed_ok if state.complete else state.previous_complete_at
+
+
 def _is_available(state: _FeedState, now: float) -> bool:
-    read_at = state.last_feed_ok if state.complete else state.previous_complete_at
+    read_at = _read_at(state)
     # `previous_complete_at` is None unless the current read was only cut short.
     if read_at is None:
         return False
@@ -1058,8 +1071,35 @@ def peek_smn_alertas(
     return _respuesta(_state, _is_available(_state, _monotonic()), now or _utcnow(), lat, lon)
 
 
+def _serve_while_refreshing(state: _FeedState, now: float) -> bool:
+    read_at = _read_at(state)
+    return read_at is not None and now - read_at <= _SWR_MAX_AGE_SECONDS
+
+
+async def _refresh_if_due(passes: int) -> _FeedState:
+    global _state
+    async with _cache_lock:
+        if _refresh_needed(_state, _monotonic()):
+            _state = await _refresh(_state, passes)
+        return _state
+
+
+def _refresh_in_background() -> None:
+    """At most one background refresh at a time; the task is kept referenced until it ends."""
+    global _refresh_task
+    if _refresh_task is not None and not _refresh_task.done():
+        return
+
+    def _report_failure(task: asyncio.Task) -> None:
+        if not task.cancelled() and task.exception() is not None:
+            logger.warning("smn_alertas: background refresh failed: %s", type(task.exception()).__name__)
+
+    _refresh_task = asyncio.create_task(_refresh_if_due(1))
+    _refresh_task.add_done_callback(_report_failure)
+
+
 async def get_smn_alertas(
-    lat: float | None = None, lon: float | None = None, *, passes: int = 1
+    lat: float | None = None, lon: float | None = None, *, passes: int = 1, allow_stale: bool = True
 ) -> SmnAlertasResponse:
     """
     Active SMN alerts, optionally only those whose area contains (lat, lon).
@@ -1067,31 +1107,28 @@ async def get_smn_alertas(
     Alerts that expired or whose CAP status is not "Actual" are dropped; alerts that
     start later are kept. `available=False` (with an empty list) means we could not
     verify the feed — see the module docstring. Never raises.
+
+    With `allow_stale`, a refresh that is due does not make the caller wait while the last read is at most
+    `_SWR_MAX_AGE_SECONDS` old: that read is answered and the feed is read in the background.
     """
-    global _state, _refresco_en_fondo
     now = _utcnow()
-    horizonte = horizonte_de_refresco()
 
-    if _refresco_en_fondo and horizonte is None and passes == 1 and _is_available(_state, _monotonic()):
+    state, mono = _state, _monotonic()
+    anticipado = horizonte_de_refresco() is not None
+    if allow_stale and not anticipado and _refresh_due(state, mono) and _serve_while_refreshing(state, mono):
+        _refresh_in_background()
         cache_status.record(True)
-        return _respuesta(_state, True, now, lat, lon)
+    else:
+        cache_status.record(not _refresh_due(state, mono))
+        # Sin nada que refrescar no se toma el candado: la precarga puede tenerlo mientras adelanta la lectura.
+        if _refresh_needed(state, mono):
+            state = await _refresh_if_due(passes)
 
-    cache_status.record(not _refresh_due(_state, _monotonic()))
-    async with _cache_lock:
-        if _refresh_due(_state, _monotonic()) or _refresh_soon(_state, _monotonic(), horizonte):
-            _refresco_en_fondo = horizonte is not None
-            try:
-                _state = await _refresh(_state, passes)
-            finally:
-                _refresco_en_fondo = False
-        state = _state
-        available = _is_available(state, _monotonic())
-
-    return _respuesta(state, available, now, lat, lon)
+    return _respuesta(state, _is_available(state, _monotonic()), now, lat, lon)
 
 
 async def get_smn_alertas_en_corrida(
     lat: float | None = None, lon: float | None = None
 ) -> SmnAlertasResponse:
     """`get_smn_alertas` for the alert run: a refresh may take several passes over the documents."""
-    return await get_smn_alertas(lat, lon, passes=_RUN_PASSES)
+    return await get_smn_alertas(lat, lon, passes=_RUN_PASSES, allow_stale=False)

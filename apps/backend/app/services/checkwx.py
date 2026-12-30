@@ -140,6 +140,13 @@ _failures: TTLCache[tuple[str, str], float] = TTLCache(
 )
 _inflight: dict[tuple[str, str], asyncio.Task[dict[str, Any]]] = {}
 
+# Antigüedad máxima (desde que se trajo) para responder con la última copia mientras se pide otra en segundo
+# plano. VALORES SUPUESTOS: METAR 1 h (se publica uno por hora y el reporte lleva su hora), TAF 3 h.
+_METAR_SWR_SECONDS = 3600
+_TAF_SWR_SECONDS = 3 * 3600
+_metar_last: TTLCache[str, dict] = TTLCache(maxsize=_METAR_CACHE_SIZE, ttl=_METAR_SWR_SECONDS, timer=_clock)
+_taf_last: TTLCache[str, dict] = TTLCache(maxsize=_TAF_CACHE_SIZE, ttl=_TAF_SWR_SECONDS, timer=_clock)
+
 
 def _get_cache(kind: str) -> TTLCache:
     return _taf_cache if kind == "taf" else _metar_cache
@@ -270,6 +277,8 @@ def _reset_for_tests() -> None:
     global _exhausted, _exhaustion_notified_cycle
     _metar_cache.clear()
     _taf_cache.clear()
+    _metar_last.clear()
+    _taf_last.clear()
     _failures.clear()
     _inflight.clear()
     _background.clear()
@@ -304,6 +313,17 @@ async def fetch_metar(
         return cached
 
     key = (kind, icao)
+    stale = (_taf_last if kind == "taf" else _metar_last).get(icao)
+    if stale is not None:
+        logger.info("checkwx_stale_hit kind=%s icao=%s", kind, icao)
+        cache_status.record(True)
+        if key not in _failures and key not in _inflight:
+            try:
+                _launch_flight(icao, kind, counter, client)
+            except (CheckWXBusyError, CheckWXQuotaExceededError):
+                pass  # no hay cupo para refrescar ahora: la copia sigue valiendo
+        return stale
+
     remembered_until = _failures.get(key)
     if remembered_until is not None:
         logger.info("checkwx_failure_hit kind=%s icao=%s", kind, icao)
@@ -312,16 +332,23 @@ async def fetch_metar(
             "recent_failure", retry_after=_whole_seconds(remembered_until - _now())
         )
 
-    flight = _inflight.get(key)
-    if flight is None:
-        who = client if client is not None else _ANONYMOUS_CLIENT
-        _admit(who)
-        flight = asyncio.create_task(_run_flight(icao, kind, counter, who))
-        _inflight[key] = flight
-        flight.add_done_callback(partial(_consume_exception, key))
+    flight = _inflight.get(key) or _launch_flight(icao, kind, counter, client)
     cache_status.record(False)
     # shield: a caller that goes away must not cancel the call the others are waiting for.
     return await asyncio.shield(flight)
+
+
+def _launch_flight(
+    icao: str, kind: str, counter: _Counter, client: str | None
+) -> asyncio.Task[dict[str, Any]]:
+    """Admit one new call and start it. Raises what `_admit` raises."""
+    key = (kind, icao)
+    who = client if client is not None else _ANONYMOUS_CLIENT
+    _admit(who)
+    flight = asyncio.create_task(_run_flight(icao, kind, counter, who))
+    _inflight[key] = flight
+    flight.add_done_callback(partial(_consume_exception, key))
+    return flight
 
 
 def _consume_exception(key: tuple[str, str], task: asyncio.Task) -> None:
@@ -371,6 +398,7 @@ async def _run_flight(icao: str, kind: str, counter: _Counter, client: str) -> d
             raise CheckWXUnavailableError("flight deadline exceeded", unit_spent=progress.sent) from exc
 
         _get_cache(kind)[icao] = payload
+        (_taf_last if kind == "taf" else _metar_last)[icao] = payload
         reservation = progress.reservation
         assert reservation is not None  # a payload only exists after a reservation
         logger.info(
