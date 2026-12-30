@@ -155,11 +155,12 @@ def _decodificar(firma: str, clave: str) -> tuple[dict | None, str]:
     return claims, ""
 
 
-def motivo_de_rechazo(firma: object, cuerpo: object) -> str | None:
+def motivo_de_rechazo(firma: object, cuerpo: object, url: str | None = None) -> str | None:
     """None si `firma` (la cabecera `Upstash-Signature`) es una firma vigente de QStash para `cuerpo`; si no,
-    el código fijo (`MOTIVO_*`) de por qué se rechaza."""
+    el código fijo (`MOTIVO_*`) de por qué se rechaza. `url` es el destino esperado (claim `sub`); por defecto, el de
+    la evaluación de alertas."""
     try:
-        return _motivo_de_rechazo(firma, cuerpo)
+        return _motivo_de_rechazo(firma, cuerpo, settings.alertas_evaluar_url if url is None else url)
     except Exception:  # noqa: BLE001 - una verificación que no puede concluir rechaza; nunca un 500
         logger.warning("qstash: error inesperado al verificar la firma")
         return MOTIVO_INTERNO
@@ -170,8 +171,7 @@ def firma_valida(firma: object, cuerpo: object) -> bool:
     return motivo_de_rechazo(firma, cuerpo) is None
 
 
-def _motivo_de_rechazo(firma: object, cuerpo: object) -> str | None:
-    url = settings.alertas_evaluar_url
+def _motivo_de_rechazo(firma: object, cuerpo: object, url: str) -> str | None:
     claves = _claves_configuradas()
     if not url or not claves:
         _avisar_configuracion_faltante()

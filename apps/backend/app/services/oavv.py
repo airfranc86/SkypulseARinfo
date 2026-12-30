@@ -25,6 +25,7 @@ from PIL import Image
 from app.core import usage_counter
 from app.core.config import settings
 from app.core.http_client import get_client
+from app.core.refresco import horizonte_de_refresco
 from app.schemas.volcanes import ALERT_HEX, AlertLevel, Volcan, VolcanesResponse
 
 logger = logging.getLogger(__name__)
@@ -78,6 +79,8 @@ _cache_lock = asyncio.Lock()
 # El timer se resuelve en cada llamada (lambda) para que los tests puedan reemplazar _now.
 _volcanes_cache: TLRUCache = TLRUCache(maxsize=1, ttu=_cache_ttu, timer=lambda: _now())
 _CACHE_KEY: Final = "oavv_volcanes"
+# Cuándo vence la entrada guardada (reloj de `_now`): solo lo mira la precarga.
+_expires_at = 0.0
 
 # ---------------------------------------------------------------------------
 # Detección de color
@@ -196,9 +199,16 @@ async def get_volcanes() -> VolcanesResponse:
     los volcanes con dato. Un resultado con fallos se cachea
     ``PARTIAL_CACHE_TTL_SECONDS``; uno completo, ``cache_ttl_volcanes_seconds``.
     """
+    global _expires_at
+    horizonte = horizonte_de_refresco()
+    # Con copia vigente nadie espera el candado: la precarga puede tenerlo mientras la renueva.
+    cached = _volcanes_cache.get(_CACHE_KEY)
+    if cached is not None and horizonte is None:
+        return cached
     async with _cache_lock:
-        if _CACHE_KEY in _volcanes_cache:
-            return _volcanes_cache[_CACHE_KEY]
+        cached = _volcanes_cache.get(_CACHE_KEY)
+        if cached is not None and (horizonte is None or _expires_at - _now() >= horizonte):
+            return cached
         volcanes = await _fetch_all_volcanes()
         with_data = [v for v in volcanes if v.alert_level != "sin_datos"]
         has_active = any(v.alert_level in ("naranja", "rojo") for v in with_data)
@@ -208,5 +218,9 @@ async def get_volcanes() -> VolcanesResponse:
             volcanes=volcanes,
             available=len(with_data) == len(volcanes),
         )
+        # Una renovación anticipada que sale a medias no pisa una copia completa todavía vigente.
+        if cached is not None and cached.available and not response.available:
+            return cached
         _volcanes_cache[_CACHE_KEY] = response
+        _expires_at = _cache_ttu(_CACHE_KEY, response, _now())
         return response

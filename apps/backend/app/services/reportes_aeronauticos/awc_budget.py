@@ -33,7 +33,7 @@ import time
 from dataclasses import dataclass
 
 from app.core.cache import FetchRefused
-from app.core.client_context import current_client_key
+from app.core.client_context import PRECARGA_JOB_CLIENT_KEY, current_client_key
 from app.core.config import settings
 from app.core.rate_limit import UNVERIFIED_CLIENT_KEY
 from app.core.rate_limit_pause import awc_pause
@@ -101,7 +101,11 @@ def _budget() -> ClientAndGlobalBudget:
             per_seconds=_PER_SECONDS,
             clock=_budget_clock,
             max_clients=_MAX_TRACKED_CLIENTS,
-            dedicated_capacities={UNVERIFIED_CLIENT_KEY: _unverified_capacity()},
+            dedicated_capacities={
+                UNVERIFIED_CLIENT_KEY: _unverified_capacity(),
+                # La precarga pide como mucho un METAR por punto en cada corrida.
+                PRECARGA_JOB_CLIENT_KEY: max(settings.awc_calls_per_client_per_minute, len(settings.puntos_de_precarga)),
+            },
         )
     return _budget_state
 

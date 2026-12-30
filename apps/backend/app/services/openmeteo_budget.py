@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 import time
 
-from app.core.client_context import ALERTAS_JOB_CLIENT_KEY, current_client_key
+from app.core.client_context import ALERTAS_JOB_CLIENT_KEY, PRECARGA_JOB_CLIENT_KEY, current_client_key
 from app.core.config import settings
 from app.core.rate_limit import UNVERIFIED_CLIENT_KEY
 from app.core.token_bucket import REFUSED_BY_CLIENT, REFUSED_BY_GLOBAL, ClientAndGlobalBudget
@@ -68,6 +68,8 @@ def _budget() -> ClientAndGlobalBudget:
             dedicated_capacities={
                 UNVERIFIED_CLIENT_KEY: dedicated_share,
                 ALERTAS_JOB_CLIENT_KEY: job_share,
+                # Arranque en frío de la precarga: 5 pedidos por punto (ahora, 2 diarios, 2 horarios).
+                PRECARGA_JOB_CLIENT_KEY: max(dedicated_share, 5 * len(settings.puntos_de_precarga)),
             },
         )
     return _budget_state

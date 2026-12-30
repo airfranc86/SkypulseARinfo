@@ -79,6 +79,7 @@ from pydantic import ValidationError
 from app.core import usage_counter
 from app.core.config import settings
 from app.core.http_client import get_client
+from app.core.refresco import horizonte_de_refresco
 from app.core.upstash import get_redis
 from app.schemas.smn_alertas import SmnAlerta, SmnAlertasResponse, SmnArea, SmnGeocode
 
@@ -224,6 +225,8 @@ class _FeedState:
 
 _state: _FeedState = _FeedState()
 _cache_lock = asyncio.Lock()
+# True mientras la precarga está releyendo el feed: quien ya tiene una copia verificada no la espera.
+_refresco_en_fondo = False
 
 
 def _utcnow() -> datetime:
@@ -236,7 +239,8 @@ def _monotonic() -> float:
 
 def reset_cache() -> None:
     """Forget everything read so far (used by tests; also drops the lock, which binds to a loop)."""
-    global _state, _cache_lock
+    global _state, _cache_lock, _refresco_en_fondo
+    _refresco_en_fondo = False
     _state = _FeedState()
     _cache_lock = asyncio.Lock()
 
@@ -941,6 +945,13 @@ def _refresh_due(state: _FeedState, now: float) -> bool:
     return state.next_attempt_at is None or now >= state.next_attempt_at
 
 
+def _refresh_soon(state: _FeedState, now: float, horizonte: float | None) -> bool:
+    """El refresco anticipado de la precarga. Solo tras una lectura limpia: con fallas manda la espera del reintento."""
+    if horizonte is None or state.next_attempt_at is None or state.failures:
+        return False
+    return state.next_attempt_at - now < horizonte
+
+
 def _is_available(state: _FeedState, now: float) -> bool:
     read_at = state.last_feed_ok if state.complete else state.previous_complete_at
     # `previous_complete_at` is None unless the current read was only cut short.
@@ -1057,12 +1068,20 @@ async def get_smn_alertas(
     start later are kept. `available=False` (with an empty list) means we could not
     verify the feed — see the module docstring. Never raises.
     """
-    global _state
+    global _state, _refresco_en_fondo
     now = _utcnow()
+    horizonte = horizonte_de_refresco()
+
+    if _refresco_en_fondo and horizonte is None and passes == 1 and _is_available(_state, _monotonic()):
+        return _respuesta(_state, True, now, lat, lon)
 
     async with _cache_lock:
-        if _refresh_due(_state, _monotonic()):
-            _state = await _refresh(_state, passes)
+        if _refresh_due(_state, _monotonic()) or _refresh_soon(_state, _monotonic(), horizonte):
+            _refresco_en_fondo = horizonte is not None
+            try:
+                _state = await _refresh(_state, passes)
+            finally:
+                _refresco_en_fondo = False
         state = _state
         available = _is_available(state, _monotonic())
 

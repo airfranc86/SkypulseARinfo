@@ -31,6 +31,8 @@ from typing import Awaitable, Callable, Generic, Protocol, TypeVar
 
 from cachetools import TTLCache
 
+from app.core.refresco import horizonte_de_refresco
+
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
@@ -134,6 +136,8 @@ class SingleFlightCache(Generic[T]):
         self._clock = clock
         self._recovered_until: dict[str, float] = {}
         self._maxsize = maxsize
+        # Cuándo vence cada entrada fresca (reloj de la `TTLCache`): solo lo mira el refresco anticipado.
+        self._expires_at: dict[str, float] = {}
         # Instrumentación de diagnóstico (Plan A Fase 2, Parte B) — hit-rate.
         self._hits: int = 0
         self._fetches: int = 0
@@ -144,6 +148,7 @@ class SingleFlightCache(Generic[T]):
         self._failure_cache.clear()
         self._stale_cache.clear()
         self._recovered_until.clear()
+        self._expires_at.clear()
 
     def stats(self) -> dict[str, int | float]:
         """Contadores de diagnóstico: hits, fetches reales, y hit-rate resultante."""
@@ -197,7 +202,7 @@ class SingleFlightCache(Generic[T]):
                 coroutine responsable y a todas las que esperaban la misma clave.
         """
         async with self._lock:
-            if key in self._cache:
+            if key in self._cache and not self._due_for_refresh(key):
                 self._hits += 1
                 logger.debug("%s cache hit: %s", self._name, key)
                 _report(outcome, True)
@@ -244,6 +249,7 @@ class SingleFlightCache(Generic[T]):
                 self._fetches += 1
                 if fetched_ok:
                     self._cache[key] = result
+                    self._remember_expiry(key)
                     self._stale_cache[key] = result
                     self._recovered_until.pop(key, None)   # dato fresco: sin vencimiento propio
                 else:
@@ -291,6 +297,19 @@ class SingleFlightCache(Generic[T]):
             # no puede dejar un vuelo fantasma ni a quienes esperaban colgados. Es atómico dentro del event loop.
             self._inflight.pop(key, None)
             responsible_slot.event.set()
+
+    # --- Refresco anticipado (precarga) ------------------------------------------------------
+
+    def _remember_expiry(self, key: str) -> None:
+        if len(self._expires_at) >= self._maxsize * 2:  # acotado: se olvidan las claves que ya no están
+            self._expires_at = {k: v for k, v in self._expires_at.items() if k in self._cache}
+        self._expires_at[key] = self._cache.timer() + self._cache.ttl
+
+    def _due_for_refresh(self, key: str) -> bool:
+        horizonte = horizonte_de_refresco()
+        if horizonte is None or key not in self._expires_at:
+            return False
+        return self._expires_at[key] - self._cache.timer() < horizonte
 
     # --- Persistencia opcional del último dato bueno -----------------------------------------
 

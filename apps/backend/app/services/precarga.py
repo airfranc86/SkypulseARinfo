@@ -1,0 +1,98 @@
+"""Precarga de cachés: deja pedido de antemano lo que la gente espera de las fuentes lentas.
+
+Por cada punto de `settings.puntos_de_precarga` pide lo mismo que `/api/weather/dashboard` (ahora, diario de dos modelos,
+horario best_match y ECMWF, METAR cercano) y después los volcanes y los avisos del SMN. Todo pasa por las cachés de
+siempre, con `refrescando(HORIZONTE_SEGUNDOS)`: solo sale a la red lo que vence antes de la próxima corrida, así que
+correrla seguido no gasta de más. Va de a un punto por vez (cuida la CPU del plan gratis y los topes por minuto) y no
+cancela pedidos en vuelo: pasado el plazo, lo que falta queda para la corrida siguiente.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import time
+
+from app.core.config import settings
+from app.core.rate_limit_pause import openmeteo_pause
+from app.core.refresco import refrescando
+from app.services.metar_observation import get_nearest_metar_observation
+from app.services.oavv import get_volcanes
+from app.services.openmeteo import (
+    DASHBOARD_HOURLY_DAYS,
+    get_current,
+    get_hourly_forecast_ecmwf,
+    get_hourly_forecast_ext,
+    get_multi_model_daily,
+)
+from app.services.smn_alertas import get_smn_alertas_en_corrida
+
+logger = logging.getLogger(__name__)
+
+# Lo que venza en menos de esto se renueva ya. Pensado para un schedule cada 5 minutos.
+HORIZONTE_SEGUNDOS = 90.0
+PLAZO_SEGUNDOS = 60.0
+
+_en_curso = asyncio.Lock()
+
+
+def reset_para_tests() -> None:
+    global _en_curso
+    _en_curso = asyncio.Lock()
+
+
+async def _precargar_punto(lat: float, lon: float) -> bool:
+    """True si las cuatro series de Open-Meteo quedaron con dato. El METAR es opcional (el dashboard tampoco lo exige)."""
+    pedidos = (
+        get_current(lat, lon),
+        get_multi_model_daily(lat, lon, days=7),
+        get_hourly_forecast_ext(lat, lon, days=DASHBOARD_HOURLY_DAYS),
+        get_hourly_forecast_ecmwf(lat, lon, days=DASHBOARD_HOURLY_DAYS),
+        get_nearest_metar_observation(lat, lon),
+    )
+    resultados = await asyncio.gather(*pedidos, return_exceptions=True)
+    for resultado in resultados:
+        if isinstance(resultado, Exception):
+            logger.warning("precarga: un pedido falló (%s)", type(resultado).__name__)
+    return all(r is not None and not isinstance(r, Exception) for r in resultados[:4])
+
+
+async def _disponible(nombre: str, pedido) -> bool:
+    try:
+        return bool((await pedido()).available)
+    except Exception as exc:  # noqa: BLE001 - un paso que falla no frena los otros
+        logger.warning("precarga: %s falló (%s)", nombre, type(exc).__name__)
+        return False
+
+
+async def precargar() -> dict[str, str | int]:
+    """Una corrida. Devuelve solo el estado y contadores: nunca coordenadas."""
+    if _en_curso.locked():
+        return {"estado": "en_curso"}
+    async with _en_curso:
+        inicio = time.monotonic()
+        puntos = settings.puntos_de_precarga
+        cuentas = {"puntos": 0, "puntos_con_fallas": 0, "puntos_diferidos": 0, "volcanes": 0, "avisos_smn": 0}
+        with refrescando(HORIZONTE_SEGUNDOS):
+            for i, (lat, lon) in enumerate(puntos):
+                # Con la pausa del 429 abierta no se insiste: la prueba de salida es para un pedido de una persona.
+                if openmeteo_pause.remaining() > 0 or time.monotonic() - inicio >= PLAZO_SEGUNDOS:
+                    cuentas["puntos_diferidos"] = len(puntos) - i
+                    break
+                cuentas["puntos"] += 1
+                if not await _precargar_punto(lat, lon):
+                    cuentas["puntos_con_fallas"] += 1
+            if time.monotonic() - inicio < PLAZO_SEGUNDOS:
+                cuentas["volcanes"] = int(await _disponible("volcanes", get_volcanes))
+            if time.monotonic() - inicio < PLAZO_SEGUNDOS:
+                cuentas["avisos_smn"] = int(await _disponible("avisos del SMN", get_smn_alertas_en_corrida))
+        completa = cuentas["volcanes"] and cuentas["avisos_smn"] and not (
+            cuentas["puntos_con_fallas"] or cuentas["puntos_diferidos"]
+        )
+        resumen: dict[str, str | int] = {
+            "estado": "completa" if completa else "incompleta",
+            **cuentas,
+            "duracion_ms": int((time.monotonic() - inicio) * 1000),
+        }
+        logger.info("precarga %s", json.dumps(resumen))
+        return resumen
