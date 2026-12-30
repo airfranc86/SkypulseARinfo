@@ -16,6 +16,8 @@ from app.services.openmeteo import (
     get_hourly_forecast_ecmwf,
     get_hourly_forecast_ext,
     merge_hourly_ecmwf,
+    peek_hourly_forecast_ecmwf,
+    peek_hourly_forecast_ext,
 )
 
 logger = logging.getLogger(__name__)
@@ -57,3 +59,8 @@ async def get_hourly_series(lat: float, lon: float) -> HourlyForecastExt | None:
     if isinstance(base, BaseException):
         raise base
     return overlay_ecmwf(base, ecmwf)
+
+
+def peek_hourly_series(lat: float, lon: float) -> HourlyForecastExt | None:
+    """`get_hourly_series` with what the cache already has, asking nobody. None without a best_match copy."""
+    return overlay_ecmwf(peek_hourly_forecast_ext(lat, lon), peek_hourly_forecast_ecmwf(lat, lon))

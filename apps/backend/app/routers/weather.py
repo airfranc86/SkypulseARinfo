@@ -17,14 +17,15 @@ Fuentes del dashboard:
 """
 from __future__ import annotations
 
-import asyncio
 import logging
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Query, Request, Response
 from typing import Literal
 
 from app.core import usage_counter
+from app.core.config import settings
+from app.core.deadline import gather_within, mark_missing, unavailable, within
 from app.core.params import LatParam, LonParam, SOURCE_OPENMETEO_FORECAST
 from app.core.rate_limit import limiter
 from app.schemas.weather import (
@@ -53,7 +54,7 @@ from app.services.dashboard_builder import (
 )
 from app.services.metar_observation import MetarSelection, get_nearest_metar_observation
 from app.services.hourly_slots import at, current_temp_850
-from app.services.weather_aggregator import aggregate_current
+from app.services.weather_aggregator import aggregate_current, peek_current_weather
 from app.services.hourly_series import overlay_ecmwf
 from app.services.openmeteo import (
     DASHBOARD_HOURLY_DAYS,
@@ -62,6 +63,9 @@ from app.services.openmeteo import (
     get_hourly_forecast_ecmwf,
     get_hourly_forecast_ext,
     oldest_forecast_fetched_at,
+    peek_hourly_forecast_ecmwf,
+    peek_hourly_forecast_ext,
+    peek_multi_model_daily,
     DailyForecastDataExt,
     HourlyForecastExt,
 )
@@ -109,7 +113,10 @@ async def get_current_weather(
     lon: LonParam,
 ) -> WeatherCurrentResponse:
     logger.info("GET /current lat=%.2f lon=%.2f", lat, lon)
-    return await aggregate_current(lat, lon)
+    return await within(
+        "current", aggregate_current(lat, lon),
+        detail="all_sources_unavailable", fallback=lambda: peek_current_weather(lat, lon),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -132,6 +139,7 @@ async def get_current_weather(
 @limiter.limit("30/minute")
 async def get_dashboard(
     request: Request,
+    response: Response,
     lat: LatParam,
     lon: LonParam,
     model: Literal['gfs', 'ecmwf', 'consensus'] = Query(default='consensus'),
@@ -150,17 +158,25 @@ async def get_dashboard(
     #   - METAR del aeropuerto más cercano: best-effort, timeout corto (FRA-320).
     #   - Open-Meteo `current` (solo la ráfaga): best-effort; comparte la caché single-flight con
     #     `aggregate_current`, así que no suma un request a Open-Meteo.
-    current_task = aggregate_current(lat, lon)
-    om_daily_task = get_multi_model_daily(lat, lon, days=7)
-    om_hourly_task = get_hourly_forecast_ext(lat, lon, days=DASHBOARD_HOURLY_DAYS)
-    om_hourly_ecmwf_task = get_hourly_forecast_ecmwf(lat, lon, days=DASHBOARD_HOURLY_DAYS)
-    metar_task = get_nearest_metar_observation(lat, lon)
-    om_current_task = get_openmeteo_current(lat, lon)
-
-    (current, daily_multi, om_hourly, om_hourly_ecmwf, metar, om_current) = await asyncio.gather(
-        current_task, om_daily_task, om_hourly_task, om_hourly_ecmwf_task, metar_task, om_current_task,
-        return_exceptions=True,
+    # Plazo total (core/deadline.py): lo que no llegó se reemplaza por la copia en caché o queda como faltante.
+    gathered = await gather_within(
+        settings.request_deadline_seconds,
+        {
+            "current": aggregate_current(lat, lon),
+            "daily_forecast": get_multi_model_daily(lat, lon, days=7),
+            "hourly_forecast": get_hourly_forecast_ext(lat, lon, days=DASHBOARD_HOURLY_DAYS),
+            "hourly_forecast_ecmwf": get_hourly_forecast_ecmwf(lat, lon, days=DASHBOARD_HOURLY_DAYS),
+            "metar": get_nearest_metar_observation(lat, lon),
+            "current_gust": get_openmeteo_current(lat, lon),
+        },
+        fallbacks={
+            "current": lambda: peek_current_weather(lat, lon),
+            "daily_forecast": lambda: peek_multi_model_daily(lat, lon, days=7),
+            "hourly_forecast": lambda: peek_hourly_forecast_ext(lat, lon, days=DASHBOARD_HOURLY_DAYS),
+            "hourly_forecast_ecmwf": lambda: peek_hourly_forecast_ecmwf(lat, lon, days=DASHBOARD_HOURLY_DAYS),
+        },
     )
+    current, daily_multi, om_hourly, om_hourly_ecmwf, metar, om_current = gathered.values.values()
 
     # Serie horaria del dashboard: best_match con ECMWF encima. Todo lo que sigue la consume ya mezclada
     # (tira, lluvia de hoy, riesgo convectivo, lluvia actual del METAR, 850 hPa).
@@ -177,7 +193,7 @@ async def get_dashboard(
         fallback = current_from_forecast(lat, lon, om_hourly_data, now)
         if fallback is None:
             logger.error("aggregate_current falló en /dashboard y no hay pronóstico horario: %s", current)
-            raise HTTPException(status_code=503, detail="current_unavailable")
+            raise unavailable("current_unavailable", *gathered.missing)
         logger.warning(
             "aggregate_current falló en /dashboard (%s): el ahora sale del pronóstico de %s",
             current, fallback.meta.fetched_at,
@@ -190,7 +206,7 @@ async def get_dashboard(
     # vienen mezclados al azar. Un error honesto vale más que un pronóstico falso.
     if isinstance(daily_multi, Exception) or daily_multi is None:
         logger.error("get_multi_model_daily falló — sin datos para armar el dashboard: %s", daily_multi)
-        raise HTTPException(status_code=503, detail="forecast_unavailable")
+        raise unavailable("forecast_unavailable", *gathered.missing)
 
     # Referencia: el ancla ECMWF (GFS si falta), elegida por clave y no por posición, para
     # sunrise/sunset/daylight y UV (FRA-322).
@@ -378,7 +394,9 @@ async def get_dashboard(
     # sumará esa fuente — no se fabrica un valor para ella.)
     degraded = current.meta.stale
 
+    mark_missing(response, gathered.missing)
     return WeatherDashboardResponse(
+        missing_sources=gathered.missing,
         location={"lat": lat, "lon": lon, "city": None},
         current=current_detailed,
         day_arc=day_arc,

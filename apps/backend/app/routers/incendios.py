@@ -8,17 +8,25 @@ Windy ya no interviene: la key del plan Testing devuelve datos mezclados al azar
 """
 from __future__ import annotations
 
-import asyncio
 import logging
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 
+from app.core.config import settings
+from app.core.deadline import SourceTimeout, gather_within, mark_missing, unavailable
 from app.core.params import LatParam, LonParam, SOURCE_OPENMETEO_FORECAST
 from app.core.rate_limit import limiter
 from app.schemas.incendios import FireDangerResponse, FireDangerSlot, RISK_COLOR_MAP
 from app.schemas.weather import WeatherCurrentResponse
-from app.services.fire_danger import get_fire_danger, closest_to_now, compute_fire_risk, FireDangerEntry
-from app.services.weather_aggregator import aggregate_current
+from app.services.fire_danger import (
+    FireDangerEntry,
+    closest_to_now,
+    compute_fire_risk,
+    fire_entries_from_hourly,
+    get_fire_danger,
+)
+from app.services.hourly_series import peek_hourly_series
+from app.services.weather_aggregator import aggregate_current, peek_current_weather
 
 logger = logging.getLogger(__name__)
 
@@ -104,6 +112,11 @@ def _build_response(
     )
 
 
+def _cached_fire_danger(lat: float, lon: float) -> list[FireDangerEntry] | None:
+    om = peek_hourly_series(lat, lon)
+    return fire_entries_from_hourly(om) if om is not None else None
+
+
 # ---------------------------------------------------------------------------
 # Endpoint
 # ---------------------------------------------------------------------------
@@ -116,6 +129,7 @@ def _build_response(
 @limiter.limit("30/minute")
 async def get_incendios(
     request: Request,
+    response: Response,
     lat: LatParam,
     lon: LonParam,
 ) -> FireDangerResponse:
@@ -130,11 +144,19 @@ async def get_incendios(
     # reemplazar temp/humedad/viento del slot "actual" por el "ahora"; si falla, no debe
     # tumbar el endpoint (el pronóstico solo ya alcanza para responder, aunque con una temperatura
     # menos precisa).
-    fire_result, current_result = await asyncio.gather(
-        get_fire_danger(lat, lon),
-        aggregate_current(lat, lon),
-        return_exceptions=True,
+    gathered = await gather_within(
+        settings.request_deadline_seconds,
+        {"hourly_forecast": get_fire_danger(lat, lon), "current": aggregate_current(lat, lon)},
+        fallbacks={
+            "hourly_forecast": lambda: _cached_fire_danger(lat, lon),
+            "current": lambda: peek_current_weather(lat, lon),
+        },
     )
+    fire_result, current_result = gathered.values.values()
+
+    if isinstance(fire_result, SourceTimeout):
+        raise unavailable("fire_danger_unavailable", *gathered.missing)
+    mark_missing(response, gathered.missing)
 
     if isinstance(fire_result, BaseException):
         logger.error("get_fire_danger failed: %s", fire_result)

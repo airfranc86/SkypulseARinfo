@@ -361,3 +361,6 @@ class WeatherDashboardResponse(BaseModel):
     # True si `current` es un dato stale (ver SourceMeta.stale). Ya no hay fuente de respaldo que
     # degradar: sin pronóstico diario el endpoint responde 503.
     degraded: bool = False
+    # Sources that gave no data to this response (failed or later than the deadline): "current",
+    # "daily_forecast", "hourly_forecast", "hourly_forecast_ecmwf", "metar", "current_gust".
+    missing_sources: list[str] = Field(default_factory=list)

@@ -305,6 +305,11 @@ def peek_series(request: SeriesRequest) -> Any | None:
     return _cache_for(request.level).peek(cache_key(request.params()))
 
 
+def peek_derived(request_key: Mapping[str, object], level: CacheLevel) -> Any | None:
+    """`peek_series` for a value cached with `fetch_derived`."""
+    return _cache_for(level).peek(cache_key(request_key))
+
+
 async def fetch_series(
     request: SeriesRequest,
     parse: Callable[[Any], T],

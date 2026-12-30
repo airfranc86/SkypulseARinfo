@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 
+from app.core.deadline import mark_missing, within
 from app.core.rate_limit import limiter
 from app.schemas.volcanes import VolcanesResponse
-from app.services.oavv import get_volcanes
+from app.services.oavv import get_volcanes, peek_volcanes
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +29,11 @@ router = APIRouter()
     ),
 )
 @limiter.limit("30/minute")
-async def get_volcanes_status(request: Request) -> VolcanesResponse:
+async def get_volcanes_status(request: Request, response: Response) -> VolcanesResponse:
     logger.info("GET /volcanes")
-    return await get_volcanes()
+    result = await within(
+        "oavv", get_volcanes(), detail="volcanoes_unavailable", fallback=peek_volcanes,
+    )
+    if not result.available:
+        mark_missing(response, ["oavv"])
+    return result
