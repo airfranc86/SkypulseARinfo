@@ -79,6 +79,23 @@ _cache_lock = asyncio.Lock()
 _volcanes_cache: TLRUCache = TLRUCache(maxsize=1, ttu=_cache_ttu, timer=lambda: _now())
 _CACHE_KEY: Final = "oavv_volcanes"
 
+# Antigüedad máxima para responder con la última copia mientras se vuelve a consultar en segundo plano.
+# VALORES SUPUESTOS: 6 h una respuesta completa (el nivel de alerta volcánica cambia en días) y 10 min una
+# con volcanes "sin_datos".
+SWR_MAX_AGE_SECONDS: Final = 6 * 3600
+PARTIAL_SWR_MAX_AGE_SECONDS: Final = 600
+_last: tuple[VolcanesResponse, float] | None = None   # (respuesta, cuándo se trajo)
+_refresh_task: asyncio.Task | None = None
+
+
+def reset_cache() -> None:
+    """Olvida todo lo leído (tests)."""
+    global _last, _refresh_task, _cache_lock
+    _volcanes_cache.clear()
+    _last = None
+    _refresh_task = None
+    _cache_lock = asyncio.Lock()
+
 # ---------------------------------------------------------------------------
 # Detección de color
 # ---------------------------------------------------------------------------
@@ -187,6 +204,20 @@ async def _fetch_all_volcanes() -> list[Volcan]:
 # Punto de entrada público
 # ---------------------------------------------------------------------------
 
+def _refresh_in_background() -> None:
+    """Un solo refresco a la vez; la tarea queda referenciada hasta que termina."""
+    global _refresh_task
+    if _refresh_task is not None and not _refresh_task.done():
+        return
+
+    def _report_failure(task: asyncio.Task) -> None:
+        if not task.cancelled() and task.exception() is not None:
+            logger.warning("OAVV: falló el refresco en segundo plano: %s", type(task.exception()).__name__)
+
+    _refresh_task = asyncio.create_task(_refresh())
+    _refresh_task.add_done_callback(_report_failure)
+
+
 async def get_volcanes() -> VolcanesResponse:
     """Retorna el estado de alerta de todos los volcanes monitoreados por OAVV.
 
@@ -196,6 +227,20 @@ async def get_volcanes() -> VolcanesResponse:
     los volcanes con dato. Un resultado con fallos se cachea
     ``PARTIAL_CACHE_TTL_SECONDS``; uno completo, ``cache_ttl_volcanes_seconds``.
     """
+    cached = _volcanes_cache.get(_CACHE_KEY)
+    if cached is not None:
+        return cached
+    if _last is not None:
+        response, fetched_at = _last
+        max_age = SWR_MAX_AGE_SECONDS if response.available else PARTIAL_SWR_MAX_AGE_SECONDS
+        if _now() - fetched_at <= max_age:
+            _refresh_in_background()
+            return response
+    return await _refresh()
+
+
+async def _refresh() -> VolcanesResponse:
+    global _last
     async with _cache_lock:
         if _CACHE_KEY in _volcanes_cache:
             return _volcanes_cache[_CACHE_KEY]
@@ -209,4 +254,5 @@ async def get_volcanes() -> VolcanesResponse:
             available=len(with_data) == len(volcanes),
         )
         _volcanes_cache[_CACHE_KEY] = response
+        _last = (response, _now())
         return response

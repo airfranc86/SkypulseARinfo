@@ -264,6 +264,7 @@ async def fetch_series_or_raise(
     failure_message: str = _DEFAULT_FAILURE_MESSAGE,
     parse_error_message: str = _DEFAULT_PARSE_ERROR_MESSAGE,
     log_args: tuple[object, ...] = (),
+    allow_stale: bool = True,
 ) -> T | None:
     """Answer `request` from its cache level, asking the active source on a miss; None when there is no data.
 
@@ -289,7 +290,9 @@ async def fetch_series_or_raise(
             logger.warning(parse_error_message + " [%s]", *log_args, exc, type(exc).__name__, exc_info=True)
             return None
 
-    return await cache.get_or_fetch(cache_key(params), _fetch, outcome=outcome, persist=request.persist)
+    return await cache.get_or_fetch(
+        cache_key(params), _fetch, outcome=outcome, persist=request.persist, allow_stale=allow_stale
+    )
 
 
 def peek_series(request: SeriesRequest) -> Any | None:

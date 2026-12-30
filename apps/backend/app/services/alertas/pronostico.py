@@ -118,6 +118,7 @@ async def pronostico_de_zona(
             parse_hourly_forecast,
             failure_message="Open-Meteo alert forecast failed: %s",
             parse_error_message="Open-Meteo alert forecast parse error: %s",
+            allow_stale=False,  # an alert is decided on fresh data: never on a copy served while it refreshes
         )
     except FetchRefused:
         return None  # the budget said no for THIS call: no data now, and nothing is remembered against the cell

@@ -434,20 +434,30 @@ _STORE_NOWCAST = _last_good_store("om_nowcast", settings.openmeteo_last_good_ttl
 _LAST_GOOD_STORES = (_STORE_CURRENT, _STORE_FORECAST, _STORE_NOWCAST)
 
 
-def _flight_cache(maxsize: int, ttl: float, name: str, store: RedisLastGoodStore) -> SingleFlightCache:
+# Antigüedad máxima (desde que se trajo) para responder con una copia vencida mientras se refresca en segundo
+# plano. VALORES SUPUESTOS, a confirmar por el dueño. El "ahora" sigue saliendo marcado `stale` pasados 15 min.
+_SWR_CURRENT_SECONDS = 1800    # 30 min
+_SWR_FORECAST_SECONDS = 10800  # 3 h
+_SWR_NOWCAST_SECONDS = 1800    # 30 min (niebla y visibilidad)
+
+
+def _flight_cache(
+    maxsize: int, ttl: float, name: str, store: RedisLastGoodStore, swr_ttl: float
+) -> SingleFlightCache:
     return SingleFlightCache(
         maxsize=maxsize,
         ttl=ttl,
         name=name,
+        swr_ttl=swr_ttl,
         persistence=store,
         # Red de seguridad por encima del tope propio del almacén (que es el que registra la demora).
         persistence_timeout=settings.openmeteo_last_good_timeout_seconds + 1.0,
     )
 
 
-_CACHE_CURRENT: SingleFlightCache = _flight_cache(256, 600, "om_current", _STORE_CURRENT)
-_CACHE_FORECAST: SingleFlightCache = _flight_cache(256, 1800, "om_forecast", _STORE_FORECAST)
-_CACHE_NOWCAST: SingleFlightCache = _flight_cache(256, 900, "om_nowcast", _STORE_NOWCAST)
+_CACHE_CURRENT: SingleFlightCache = _flight_cache(256, 600, "om_current", _STORE_CURRENT, _SWR_CURRENT_SECONDS)
+_CACHE_FORECAST: SingleFlightCache = _flight_cache(256, 1800, "om_forecast", _STORE_FORECAST, _SWR_FORECAST_SECONDS)
+_CACHE_NOWCAST: SingleFlightCache = _flight_cache(256, 900, "om_nowcast", _STORE_NOWCAST, _SWR_NOWCAST_SECONDS)
 
 # `fetch_series` elige la caché por nivel: se las enlaza acá, donde se definen (el módulo de pedidos no importa este).
 bind_caches({

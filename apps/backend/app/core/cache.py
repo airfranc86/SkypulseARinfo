@@ -17,6 +17,11 @@ Persistencia opcional: con un ``PersistentBackend`` (``load``/``save`` async), e
 también se guarda fuera de proceso (en segundo plano, sin demorar la respuesta) y, si un fetch falla y la
 memoria no tiene copia stale, se lee de allí. Sin backend (el valor por defecto) nada de esto existe.
 
+Stale-while-revalidate (opcional, ``swr_ttl``): vencido el TTL fresco, mientras la copia tenga como mucho
+``swr_ttl`` segundos desde que se trajo, ``get_or_fetch`` la devuelve sin esperar y la refresca en segundo plano
+(un solo refresco por clave). Con persistencia, también vale la copia persistida cuando la memoria está vacía
+(arranque del proceso). ``allow_stale=False`` pide el comportamiento sin esto (la corrida de avisos).
+
 Procedencia: ``get_or_fetch`` acepta un ``CacheOutcome`` opcional que la caché completa con
 ``hit=True`` cuando el valor salió de la caché (fresca o stale) y no de un fetch nuevo. El valor
 cacheado se devuelve siempre tal cual (mismo objeto): la procedencia viaja aparte, por llamada.
@@ -26,14 +31,22 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from contextvars import ContextVar
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Awaitable, Callable, Generic, Protocol, TypeVar
 
-from cachetools import TTLCache
+from cachetools import TLRUCache, TTLCache
 
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
+
+# Vencimientos de las copias vencidas que se usaron dentro del fetch en curso: un valor armado con ellas
+# (el consenso de modelos) no se guarda como fresco.
+_stale_used: ContextVar[list[float] | None] = ContextVar("skypulse_stale_used", default=None)
+# True dentro de un refresco en segundo plano: ahí los pedidos anidados esperan el dato nuevo.
+_fresh_only: ContextVar[bool] = ContextVar("skypulse_fresh_only", default=False)
 
 
 class FetchRefused(Exception):
@@ -113,6 +126,7 @@ class SingleFlightCache(Generic[T]):
         name: str = "",
         failure_ttl: float = 15.0,
         stale_ttl: float | None = None,
+        swr_ttl: float | None = None,
         persistence: PersistentBackend[T] | None = None,
         persistence_timeout: float = 2.0,
         clock: Callable[[], float] = time.monotonic,
@@ -123,6 +137,12 @@ class SingleFlightCache(Generic[T]):
         self._failure_cache: TTLCache = TTLCache(maxsize=maxsize, ttl=failure_ttl)
         # Copia de larga duración del último resultado exitoso — fallback ante fetch fallido.
         self._stale_cache: TTLCache = TTLCache(maxsize=maxsize, ttl=stale_ttl or ttl * 6)
+        # Copias servibles sin esperar: clave -> (valor, instante hasta el que vale), en el reloj de `_cache`.
+        self._swr_ttl = swr_ttl
+        self._swr_cache: TLRUCache = TLRUCache(
+            maxsize=maxsize, ttu=lambda _key, entry, _now: entry[1], timer=lambda: self._cache.timer()
+        )
+        self._refreshes: set[asyncio.Task] = set()
         self._lock = asyncio.Lock()
         self._inflight: dict[str, _InFlight[T]] = {}
         self._name = name or "single_flight"
@@ -143,6 +163,7 @@ class SingleFlightCache(Generic[T]):
         self._cache.clear()
         self._failure_cache.clear()
         self._stale_cache.clear()
+        self._swr_cache.clear()
         self._recovered_until.clear()
 
     def stats(self) -> dict[str, int | float]:
@@ -182,6 +203,7 @@ class SingleFlightCache(Generic[T]):
         *,
         outcome: CacheOutcome | None = None,
         persist: bool = True,
+        allow_stale: bool = True,
     ) -> T:
         """Devuelve el valor cacheado o ejecuta ``fetch`` una sola vez por clave.
 
@@ -191,6 +213,7 @@ class SingleFlightCache(Generic[T]):
             outcome: receptor opcional de la procedencia (hit de caché o fetch real).
             persist: False excluye esta llamada de la persistencia (ni se guarda ni se lee); sirve
                 para valores derivados que se recalculan a partir de otros ya persistidos.
+            allow_stale: False espera el dato nuevo en vez de devolver una copia vencida (``swr_ttl``).
 
         Raises:
             Exception: cualquier excepción que levante ``fetch`` se propaga a la
@@ -213,6 +236,16 @@ class SingleFlightCache(Generic[T]):
                 logger.debug("%s failure-cache hit (None): %s", self._name, key)
                 return None  # type: ignore[return-value]
 
+            may_serve_stale = self._swr_ttl is not None and allow_stale and not _fresh_only.get()
+            if may_serve_stale:
+                entry = self._swr_cache.get(key)
+                if entry is not None:
+                    self._hits += 1
+                    self._note_stale(entry[1])
+                    self._start_refresh(key, fetch, persist)
+                    _report(outcome, True)
+                    return entry[0]
+
             waiter = self._inflight.get(key)
             if waiter is None:
                 # Primera en llegar: registra el slot y asume el fetch.
@@ -229,23 +262,63 @@ class SingleFlightCache(Generic[T]):
             if waiter.abandoned:  # type: ignore[union-attr]
                 # El responsable se canceló (por ejemplo, su cliente cerró la conexión): no produjo nada. La
                 # cancelación es suya; quien espera pide el dato de nuevo y uno de ellos pasa a ser el responsable.
-                return await self.get_or_fetch(key, fetch, outcome=outcome, persist=persist)
+                return await self.get_or_fetch(
+                    key, fetch, outcome=outcome, persist=persist, allow_stale=allow_stale
+                )
             if waiter.error is not None:  # type: ignore[union-attr]
                 raise waiter.error  # type: ignore[union-attr]
             _report(outcome, waiter.from_cache)  # type: ignore[union-attr]
             return waiter.data  # type: ignore[union-attr,return-value]
 
         # --- Camino de la coroutine responsable del fetch ---
+        cold = may_serve_stale and persist and self._persistence is not None
+        return await self._lead(key, fetch, responsible_slot, outcome, persist, try_persisted=cold)
+
+    # --- Fetch de la responsable (en el pedido o en segundo plano) ------------------------------
+
+    async def _lead(
+        self,
+        key: str,
+        fetch: Callable[[], Awaitable[T]],
+        responsible_slot: _InFlight[T],
+        outcome: CacheOutcome | None,
+        persist: bool,
+        *,
+        try_persisted: bool = False,
+    ) -> T:
         use_persistence = persist and self._persistence is not None
+        refresh_after = False
         try:
-            result = await fetch()
+            if try_persisted and self._stale_cache.get(key) is None:
+                copy = await self._cold_copy(key)
+                if copy is not None:
+                    refresh_after = True
+                    responsible_slot.data = copy
+                    responsible_slot.from_cache = True
+                    responsible_slot.settled = True
+                    _report(outcome, True)
+                    return copy
+
+            used: list[float] = []
+            token = _stale_used.set(used)
+            try:
+                result = await fetch()
+            finally:
+                _stale_used.reset(token)
+            for deadline in used:
+                self._note_stale(deadline)
             fetched_ok = result is not None
             async with self._lock:
                 self._fetches += 1
                 if fetched_ok:
-                    self._cache[key] = result
                     self._stale_cache[key] = result
                     self._recovered_until.pop(key, None)   # dato fresco: sin vencimiento propio
+                    if used:   # armado con copias vencidas: se puede servir, pero no es fresco
+                        self._swr_cache[key] = (result, min(used))
+                    else:
+                        self._cache[key] = result
+                        if self._swr_ttl is not None:
+                            self._swr_cache[key] = (result, self._cache.timer() + self._swr_ttl)
                 else:
                     self._failure_cache[key] = True
                     stale = self._stale_get(key)
@@ -291,6 +364,70 @@ class SingleFlightCache(Generic[T]):
             # no puede dejar un vuelo fantasma ni a quienes esperaban colgados. Es atómico dentro del event loop.
             self._inflight.pop(key, None)
             responsible_slot.event.set()
+            if refresh_after:
+                self._start_refresh(key, fetch, persist)
+
+    # --- Stale-while-revalidate ----------------------------------------------------------------
+
+    def _note_stale(self, deadline: float) -> None:
+        used = _stale_used.get()
+        if used is not None:
+            used.append(deadline)
+
+    async def _cold_copy(self, key: str) -> T | None:
+        """La copia persistida, solo si es tan reciente como para servirla sin esperar al origen."""
+        store_ttl = getattr(self._persistence, "ttl_seconds", None)
+        if store_ttl is None:
+            return None
+        loaded = await self._load_persisted(key)
+        if not isinstance(loaded, Persisted) or loaded.value is None or loaded.remaining_seconds is None:
+            return None
+        left = self._swr_ttl - (store_ttl - loaded.remaining_seconds)  # type: ignore[operator]
+        if left <= 0 or loaded.remaining_seconds <= 0:
+            return None
+        async with self._lock:
+            self._stale_cache[key] = loaded.value
+            self._remember_recovered(key, self._clock() + loaded.remaining_seconds)
+            deadline = self._cache.timer() + left
+            self._swr_cache[key] = (loaded.value, deadline)
+        self._note_stale(deadline)
+        return loaded.value
+
+    def _start_refresh(self, key: str, fetch: Callable[[], Awaitable[T]], persist: bool) -> None:
+        """Lanza un refresco de `key` si no hay otro en vuelo. Síncrono: la clave queda tomada al volver."""
+        if key in self._inflight:
+            return
+        slot: _InFlight[T] = _InFlight()
+        self._inflight[key] = slot
+        task = asyncio.create_task(self._refresh(key, fetch, slot, persist))
+        self._refreshes.add(task)
+        task.add_done_callback(partial(self._refresh_done, key, slot))
+
+    async def _refresh(
+        self, key: str, fetch: Callable[[], Awaitable[T]], slot: _InFlight[T], persist: bool
+    ) -> None:
+        _fresh_only.set(True)   # la tarea tiene su copia del contexto
+        _stale_used.set(None)
+        await self._lead(key, fetch, slot, None, persist)
+
+    def _refresh_done(self, key: str, slot: _InFlight[T], task: asyncio.Task) -> None:
+        self._refreshes.discard(task)
+        if not slot.event.is_set():   # cancelada antes de arrancar: no dejar un vuelo fantasma
+            slot.abandoned = True
+            if self._inflight.get(key) is slot:
+                del self._inflight[key]
+            slot.event.set()
+        if not task.cancelled() and task.exception() is not None:
+            logger.warning("%s falló el refresco en segundo plano (%s)", self._name, type(task.exception()).__name__)
+
+    def discard_stale_while_revalidate(self, key: str) -> None:
+        """La próxima lectura vencida de `key` vuelve a esperar al origen."""
+        self._swr_cache.pop(key, None)
+
+    async def flush_refreshes(self) -> None:
+        """Espera los refrescos en vuelo (tests)."""
+        while self._refreshes:
+            await asyncio.gather(*list(self._refreshes), return_exceptions=True)
 
     # --- Persistencia opcional del último dato bueno -----------------------------------------
 
@@ -313,11 +450,7 @@ class SingleFlightCache(Generic[T]):
         pueda vivir allí más de lo que le queda de vida en Redis (``Persisted.remaining_seconds``).
         Cualquier error o demora se traduce en "no hay copia".
         """
-        try:
-            loaded = await asyncio.wait_for(self._persistence.load(key), timeout=self._persistence_timeout)  # type: ignore[union-attr]
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("%s no pudo leer la copia persistida (%s)", self._name, type(exc).__name__)
-            return None
+        loaded = await self._load_persisted(key)
         if loaded is None:
             return None
         value, remaining = (loaded.value, loaded.remaining_seconds) if isinstance(loaded, Persisted) else (loaded, None)
@@ -331,6 +464,13 @@ class SingleFlightCache(Generic[T]):
                 self._recovered_until.pop(key, None)
         logger.warning("%s fetch falló — sirviendo la copia persistida: %s", self._name, key)
         return value
+
+    async def _load_persisted(self, key: str) -> "T | Persisted[T] | None":
+        try:
+            return await asyncio.wait_for(self._persistence.load(key), timeout=self._persistence_timeout)  # type: ignore[union-attr]
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("%s no pudo leer la copia persistida (%s)", self._name, type(exc).__name__)
+            return None
 
     def _remember_recovered(self, key: str, deadline: float) -> None:
         if len(self._recovered_until) >= self._maxsize:
