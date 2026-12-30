@@ -47,6 +47,8 @@ _taf_cache: SingleFlightCache[dict] = SingleFlightCache(
     # Before, a failed refresh after the first hour was a 503. Now the last good TAF is served for up to 3 h: a TAF
     # is valid for 24-30 h and every entry carries its own validity, so a copy that old is still useful and honest.
     stale_ttl=_STALE_TTL_SECONDS,
+    # Vencida la hora se responde al instante con esta copia y se refresca detrás (supuesto: hasta 3 h).
+    swr_ttl=_STALE_TTL_SECONDS,
     name="awc_taf",
 )
 # Stations AWC answered for with no usable TAF. A separate store: it lives 5 min, not an hour, and it is not a failure.
@@ -129,6 +131,7 @@ async def _request_entry(code: str) -> dict | None:
     if entry is None:
         logger.info("TAF: no data for %s", code)
         _no_taf_cache[code] = True
+        _taf_cache.discard_stale_while_revalidate(code)   # el TAF viejo ya no se sirve sin preguntar
         return None
     logger.info("TAF %s: %d forecast periods cached", code, len(entry["fcsts"]))
     return entry

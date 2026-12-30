@@ -49,6 +49,9 @@ metar_entries_cache: SingleFlightCache[tuple[dict, ...]] = SingleFlightCache(
     ttl=_FRESH_TTL_SECONDS,
     failure_ttl=_FAILURE_TTL_SECONDS,
     stale_ttl=_STALE_TTL_SECONDS,
+    # Vencidos los 5 min se responde al instante con esta copia y se refresca detrás (supuesto: hasta 30 min).
+    # Cada consumidor sigue descartando un reporte de más de `metar_max_age_minutes`.
+    swr_ttl=_STALE_TTL_SECONDS,
     name="awc_metar",
 )
 

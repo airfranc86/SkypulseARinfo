@@ -251,7 +251,7 @@ async def test_volcanoes_answer_no_data_on_time(async_client, monkeypatch, hang)
     from app.services import oavv
 
     oavv._volcanes_cache.clear()
-    monkeypatch.setattr(oavv, "_last_response", None)
+    monkeypatch.setattr(oavv, "_last", None)
     monkeypatch.setattr(oavv, "_fetch_all_volcanes", hang([]))
 
     response = await _get(async_client, "/api/volcanes")
