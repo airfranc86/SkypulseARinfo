@@ -240,6 +240,25 @@ async def test_with_open_meteo_paused_the_points_are_deferred(fuentes, monkeypat
     assert fuentes.om.call_count == 0
 
 
+@pytest.mark.parametrize(("desde_que_vencio", "sale"), [(0, False), (599, False), (600, True)])
+async def test_after_a_429_the_probe_is_left_to_people_for_a_while(
+    fuentes, monkeypatch, desde_que_vencio: int, sale: bool
+) -> None:
+    monkeypatch.setattr(settings, "precarga_puntos", "-31.4,-64.2;-34.6,-58.4")
+    reloj = FakeClock()
+    monkeypatch.setattr(openmeteo_pause, "clock", reloj)
+    openmeteo_pause.trip(120)
+    reloj.advance(120 + desde_que_vencio)
+
+    resumen = await precarga.precargar()
+
+    assert resumen["puntos"] == (2 if sale else 0)
+    assert bool(fuentes.om.call_count) is sale
+    assert fuentes.awc.call_count == 2  # el METAR no depende de Open-Meteo
+    if not sale:
+        assert openmeteo_pause.allow_request()  # la prueba sigue libre para el pedido de una persona
+
+
 async def test_two_runs_never_overlap(fuentes) -> None:
     async with precarga._en_curso:
         assert await precarga.precargar() == {"estado": "en_curso"}

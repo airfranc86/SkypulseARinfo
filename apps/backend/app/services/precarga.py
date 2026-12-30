@@ -32,6 +32,9 @@ logger = logging.getLogger(__name__)
 # Lo que venza en menos de esto se renueva ya. Pensado para un schedule cada 5 minutos.
 HORIZONTE_SEGUNDOS = 90.0
 PLAZO_SEGUNDOS = 60.0
+# Tras un 429, cuánto se deja la prueba de salida a las personas. Sin visitas la pausa no se cierra sola, así que
+# pasado este plazo la precarga prueba ella: a lo sumo frena Open-Meteo 2 minutos de cada 15, no de cada 5.
+ESPERA_TRAS_429_SEGUNDOS = 600.0
 
 _en_curso = asyncio.Lock()
 
@@ -57,6 +60,14 @@ async def _precargar_punto(lat: float, lon: float) -> bool:
     return all(r is not None and not isinstance(r, Exception) for r in resultados[:4])
 
 
+async def _precargar_metar(lat: float, lon: float) -> None:
+    """El METAR no depende de Open-Meteo: se precarga aunque el punto quede diferido."""
+    try:
+        await get_nearest_metar_observation(lat, lon)
+    except Exception as exc:  # noqa: BLE001 - es opcional
+        logger.warning("precarga: un pedido falló (%s)", type(exc).__name__)
+
+
 async def _disponible(nombre: str, pedido) -> bool:
     try:
         return bool((await pedido()).available)
@@ -75,10 +86,14 @@ async def precargar() -> dict[str, str | int]:
         cuentas = {"puntos": 0, "puntos_con_fallas": 0, "puntos_diferidos": 0, "volcanes": 0, "avisos_smn": 0}
         with refrescando(HORIZONTE_SEGUNDOS):
             for i, (lat, lon) in enumerate(puntos):
-                # Con la pausa del 429 abierta no se insiste: la prueba de salida es para un pedido de una persona.
-                if openmeteo_pause.remaining() > 0 or time.monotonic() - inicio >= PLAZO_SEGUNDOS:
-                    cuentas["puntos_diferidos"] = len(puntos) - i
+                if time.monotonic() - inicio >= PLAZO_SEGUNDOS:
+                    cuentas["puntos_diferidos"] += len(puntos) - i
                     break
+                # Con un 429 reciente no se insiste en Open-Meteo: la prueba de salida es para una persona.
+                if openmeteo_pause.open_or_recently_expired(ESPERA_TRAS_429_SEGUNDOS):
+                    cuentas["puntos_diferidos"] += 1
+                    await _precargar_metar(lat, lon)
+                    continue
                 cuentas["puntos"] += 1
                 if not await _precargar_punto(lat, lon):
                     cuentas["puntos_con_fallas"] += 1

@@ -127,6 +127,14 @@ class RateLimitPause:
             return 0.0
         return max(0.0, self._paused_until - self.clock())
 
+    def open_or_recently_expired(self, grace_seconds: float) -> bool:
+        """True con la pausa abierta, o vencida hace menos de `grace_seconds` sin que un pedido la haya cerrado.
+
+        Lo consultan los jobs que no deben gastar la prueba de salida: si su prueba falla, la pausa se renueva
+        también para las personas.
+        """
+        return self._paused_until != 0.0 and self.clock() < self._paused_until + grace_seconds
+
     def reset(self) -> None:
         """Vuelve al estado inicial y restaura el reloj del constructor. Lo usan los tests."""
         self._paused_until = 0.0
