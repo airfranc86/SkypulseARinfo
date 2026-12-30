@@ -79,6 +79,7 @@ from pydantic import ValidationError
 from app.core import cache_status, usage_counter
 from app.core.config import settings
 from app.core.http_client import get_client
+from app.core.refresco import horizonte_de_refresco
 from app.core.upstash import get_redis
 from app.schemas.smn_alertas import SmnAlerta, SmnAlertasResponse, SmnArea, SmnGeocode
 
@@ -948,6 +949,17 @@ def _refresh_due(state: _FeedState, now: float) -> bool:
     return state.next_attempt_at is None or now >= state.next_attempt_at
 
 
+def _refresh_soon(state: _FeedState, now: float, horizonte: float | None) -> bool:
+    """El refresco anticipado de la precarga. Solo tras una lectura limpia: con fallas manda la espera del reintento."""
+    if horizonte is None or state.next_attempt_at is None or state.failures:
+        return False
+    return state.next_attempt_at - now < horizonte
+
+
+def _refresh_needed(state: _FeedState, now: float) -> bool:
+    return _refresh_due(state, now) or _refresh_soon(state, now, horizonte_de_refresco())
+
+
 def _read_at(state: _FeedState) -> float | None:
     """When the read that answers for this state was made."""
     return state.last_feed_ok if state.complete else state.previous_complete_at
@@ -1067,7 +1079,7 @@ def _serve_while_refreshing(state: _FeedState, now: float) -> bool:
 async def _refresh_if_due(passes: int) -> _FeedState:
     global _state
     async with _cache_lock:
-        if _refresh_due(_state, _monotonic()):
+        if _refresh_needed(_state, _monotonic()):
             _state = await _refresh(_state, passes)
         return _state
 
@@ -1102,12 +1114,15 @@ async def get_smn_alertas(
     now = _utcnow()
 
     state, mono = _state, _monotonic()
-    if allow_stale and _refresh_due(state, mono) and _serve_while_refreshing(state, mono):
+    anticipado = horizonte_de_refresco() is not None
+    if allow_stale and not anticipado and _refresh_due(state, mono) and _serve_while_refreshing(state, mono):
         _refresh_in_background()
         cache_status.record(True)
     else:
         cache_status.record(not _refresh_due(state, mono))
-        state = await _refresh_if_due(passes)
+        # Sin nada que refrescar no se toma el candado: la precarga puede tenerlo mientras adelanta la lectura.
+        if _refresh_needed(state, mono):
+            state = await _refresh_if_due(passes)
 
     return _respuesta(state, _is_available(state, _monotonic()), now, lat, lon)
 

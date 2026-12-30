@@ -231,7 +231,7 @@ def _apagado_por_upstash_ilegible() -> bool:
     return flag_encendido and interruptor.ultimo_estado_de_la_clave() == interruptor.CLAVE_ILEGIBLE
 
 
-async def _motivo_de_rechazo_del_pedido(request: Request) -> tuple[str | None, bytes]:
+async def motivo_de_rechazo_del_pedido(request: Request, url: str | None = None) -> tuple[str | None, bytes]:
     """`(None, cuerpo)` si el pedido trae una firma de QStash válida para su cuerpo crudo (que se devuelve tal cual,
     ya verificado, para leer el modo); si no, `(motivo, b"")` con el código fijo del motivo."""
     firma = request.headers.get("upstash-signature")
@@ -242,7 +242,7 @@ async def _motivo_de_rechazo_del_pedido(request: Request) -> tuple[str | None, b
     cuerpo = await _leer_cuerpo_crudo(request)
     if cuerpo is None:
         return firma_qstash.MOTIVO_CUERPO, b""
-    motivo = motivo_de_rechazo(firma, cuerpo)
+    motivo = motivo_de_rechazo(firma, cuerpo) if url is None else motivo_de_rechazo(firma, cuerpo, url)
     return motivo, (cuerpo if motivo is None else b"")
 
 
@@ -303,7 +303,7 @@ async def post_evaluar(request: Request) -> dict[str, str | int]:
     parte de la IP que entregó el pedido, y SIGUE valiendo el tope global de Open-Meteo (el modo `smn` no llama a
     Open-Meteo).
     """
-    motivo, cuerpo = await _motivo_de_rechazo_del_pedido(request)
+    motivo, cuerpo = await motivo_de_rechazo_del_pedido(request)
     if motivo is not None:
         logger.warning("alertas: /evaluar rechazó un pedido sin firma válida motivo=%s", motivo)
         # Una firma bien formada que no coincide avisa a Sentry (FRA-360, parte 2; el ruido de escáneres calla): solo el

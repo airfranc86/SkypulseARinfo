@@ -23,6 +23,8 @@ _client_key: ContextVar[str | None] = ContextVar("skypulse_client_key", default=
 # ever carry it (``core.rate_limit.client_key`` only returns an IP, ``unverified`` or the socket host), and the
 # Open-Meteo budget (``openmeteo_budget``) gives it its own dedicated share while the GLOBAL cap still applies.
 ALERTAS_JOB_CLIENT_KEY = "job:alertas"
+# Lo mismo para la precarga programada de cachés (`services/precarga.py`).
+PRECARGA_JOB_CLIENT_KEY = "job:precarga"
 
 
 def set_client_key(key: str | None) -> Token[str | None]:

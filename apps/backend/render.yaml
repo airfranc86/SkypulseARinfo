@@ -32,6 +32,12 @@ services:
         sync: false
       - key: ALERTAS_EVALUAR_URL
         sync: false
+      # Precarga de cachés (docs/precarga.md): QStash llama a PRECARGA_URL cada 5 minutos. Nace apagada.
+      # PRECARGA_PUNTOS (lat,lon;lat,lon) es opcional: por defecto Córdoba, Buenos Aires y Resistencia.
+      - key: PRECARGA_URL
+        sync: false
+      - key: PRECARGA_ACTIVA
+        value: "false"
       # El envío automático nace apagado; encenderlo es un cambio explícito de esta variable (PR5c: con "true", la
       # clave `alertas:apagado` ausente de Upstash y una VAPID_PRIVATE_KEY usable, /evaluar MANDA las notificaciones).
       # OJO: el servicio real de Render NO se sincroniza desde este blueprint (su comando de inicio y su nombre

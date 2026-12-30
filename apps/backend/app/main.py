@@ -163,7 +163,7 @@ from .core.rate_limit import client_key, limiter
 from .core.upstash import UpstashRedis, configure_redis as configure_alertas_redis
 from .core import usage_counter
 from .services.asistente import cupos as cupos_del_asistente
-from .routers import aeronautica, alertas, asistente, earthquakes, incendios, metar, niebla, smn_alertas, taf, tools, volcanes, weather
+from .routers import aeronautica, alertas, asistente, earthquakes, incendios, metar, niebla, precarga, smn_alertas, taf, tools, volcanes, weather
 from .services import checkwx as checkwx_svc
 
 
@@ -407,5 +407,6 @@ app.include_router(metar.router,     prefix="/api/metar",     tags=["metar"])
 app.include_router(taf.router,       prefix="/api/taf",       tags=["taf"])
 app.include_router(smn_alertas.router, prefix="/api/alertas-smn", tags=["alertas-smn"])
 app.include_router(alertas.router,    prefix="/api/alertas",    tags=["alertas"])
+app.include_router(precarga.router,   prefix="/api/precarga",   tags=["precarga"])
 app.include_router(asistente.router,  prefix="/api/asistente",  tags=["asistente"])
 app.include_router(aeronautica.router, prefix="/api/v1/aeronautica", tags=["aeronautica"])

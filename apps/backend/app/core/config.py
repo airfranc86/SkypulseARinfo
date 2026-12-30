@@ -13,6 +13,21 @@ _DEFAULT_CORS = f"http://localhost:5173,{_SITIO_POR_DEFECTO}"
 # Cuánto tiene que sobrarle al lock de la evaluación de alertas sobre el plazo de la corrida (ver `Settings`).
 MARGEN_DEL_LOCK_SEGUNDOS = 120
 
+# Puntos que la precarga mantiene calientes: Córdoba, Buenos Aires y Resistencia (coordenadas de `cities-ar.ts`), las
+# tres que dominan los pedidos al dashboard en los registros de Render del 24 al 30/12/2026.
+_PUNTOS_DE_PRECARGA = "-31.4135,-64.181;-34.6037,-58.3816;-27.46,-58.9867"
+MAX_PUNTOS_DE_PRECARGA = 10
+
+
+def _leer_puntos(texto: str) -> list[tuple[float, float]]:
+    puntos = []
+    for parte in filter(None, (p.strip() for p in texto.split(";"))):
+        lat, lon = (float(v) for v in parte.split(","))
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            raise ValueError("coordenadas fuera de rango")
+        puntos.append((lat, lon))
+    return puntos
+
 
 class Settings(BaseSettings):
     smn_weather_url: str = "https://ws.smn.gob.ar/map_items/weather"
@@ -161,6 +176,29 @@ class Settings(BaseSettings):
     # en Upstash (si existe, apaga; se maneja desde su consola sin redeploy). Apaga cualquiera de los dos.
     # Es el ÚNICO que hace que `/evaluar` mande notificaciones (PR5c), vía `services/alertas/interruptor.py`.
     alertas_envio_activo: bool = False
+    # Precarga programada de cachés (`services/precarga.py`). QStash llama a `POST /api/precarga/ejecutar` cada 5 minutos,
+    # firmado igual que las alertas. Nace APAGADA; sin URL configurada el endpoint rechaza todo.
+    precarga_activa: bool = False
+    precarga_url: str = ""
+    # `lat,lon;lat,lon`. La caché se busca por coordenadas con 2 decimales (~1 km): un punto solo sirve a quien pide esa
+    # celda (elegir la ciudad en la lista, o estar a menos de ~1 km). Vacío = solo volcanes y avisos del SMN.
+    precarga_puntos: str = _PUNTOS_DE_PRECARGA
+
+    @field_validator("precarga_puntos")
+    @classmethod
+    def _puntos_validos(cls, v: str) -> str:
+        try:
+            puntos = _leer_puntos(v)
+        except ValueError:
+            raise ValueError("PRECARGA_PUNTOS debe ser 'lat,lon;lat,lon' con coordenadas válidas") from None
+        if len(puntos) > MAX_PUNTOS_DE_PRECARGA:
+            raise ValueError(f"PRECARGA_PUNTOS admite {MAX_PUNTOS_DE_PRECARGA} puntos como mucho")
+        return v
+
+    @property
+    def puntos_de_precarga(self) -> list[tuple[float, float]]:
+        return _leer_puntos(self.precarga_puntos)
+
     # Línea S (FRA-368 / SIGMETs). Apagada por defecto: con SIGMET_ENABLED=False la ruta /api/sigmet
     # responde 404; activa solo tras T7b (FRA-357) confirmado por el dueño.
     sigmet_enabled: bool = False
