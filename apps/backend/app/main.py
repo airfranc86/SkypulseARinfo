@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 
 import sentry_sdk
 
+from .core.sampling import traces_sampler, traffic_kind
 from .services.alertas import suscripcion as _suscripcion
 
 # --- Sentry: nunca la URL de un servicio push --------------------------------------------------------------------------
@@ -126,8 +127,9 @@ def _init_sentry(dsn: str | None, entorno: str | None) -> bool:
         dsn=dsn,
         environment=entorno,
         release=os.getenv('RENDER_GIT_COMMIT', 'unknown'),
-        traces_sample_rate=0.1,
-        profiles_sample_rate=0.05,
+        traces_sampler=traces_sampler,
+        # Relativo al muestreo de trazas: 0.005 sobre 1.0 deja la misma cantidad de perfiles que antes (0.05 sobre 0.1).
+        profiles_sample_rate=0.005,
         send_default_pii=False,
         # Sin cuerpos de request en los eventos: el alta de alertas trae el endpoint push y sus claves.
         max_request_body_size="never",
@@ -152,6 +154,7 @@ from fastapi.responses import JSONResponse
 from slowapi.errors import RateLimitExceeded
 from slowapi import _rate_limit_exceeded_handler
 
+from .core import cache_status
 from .core.client_context import reset_client_key, set_client_key
 from .core.config import settings
 from .core.counter import MemoryCounter, RedisCounter
@@ -256,9 +259,20 @@ async def security_headers(request: Request, call_next) -> Response:
     return response
 
 
+def _anotar_en_la_traza(datos: dict[str, str]) -> None:
+    """Escribe los datos en la transacción del pedido, si se muestreó. En la transacción y no en el scope: así no se
+    pegan a otros eventos."""
+    transaccion = sentry_sdk.get_current_scope().transaction
+    if transaccion is not None:
+        for clave, valor in datos.items():
+            transaccion.set_data(clave, valor)
+
+
 @app.middleware("http")
 async def request_logging(request: Request, call_next) -> Response:
-    """Loguea método, path, status code y duración de cada request.
+    """Loguea método, path, status code, duración y uso de la caché (`core/cache_status.py`) de cada request.
+
+    En Sentry la transacción lleva los atributos `cache.status` y `traffic` (`user` o `job`, el de las alertas).
 
     También publica la clave del cliente (la misma del límite por IP) para los servicios que gastan un
     presupuesto por cliente (`core/client_context.py`). Se fija ANTES de `call_next`, porque Starlette corre el
@@ -268,9 +282,13 @@ async def request_logging(request: Request, call_next) -> Response:
     start = time.perf_counter()
     key = client_key(request)
     token = set_client_key(key)
+    cache_token = cache_status.start()
     try:
         response: Response = await call_next(request)
     finally:
+        cache = cache_status.status()
+        _anotar_en_la_traza({"traffic": traffic_kind(request.url.path), "cache.status": cache})
+        cache_status.reset(cache_token)
         reset_client_key(token)
     duration_ms = (time.perf_counter() - start) * 1000
     # Del asistente no se registra la IP: junto con la línea "asistente: estado=... bloques=..." diría quién preguntó qué.
@@ -279,12 +297,13 @@ async def request_logging(request: Request, call_next) -> Response:
     if request.url.path.startswith("/api/asistente"):
         en_el_log = cupos_del_asistente.etiqueta_del_cliente(key, settings.asistente_cupo_secreto)
     logger.info(
-        "%s %s -> %d (%.1fms) client=%s",
+        "%s %s -> %d (%.1fms) client=%s cache=%s",
         request.method,
         request.url.path,
         response.status_code,
         duration_ms,
         en_el_log,
+        cache,
     )
     return response
 

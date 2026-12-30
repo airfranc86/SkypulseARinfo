@@ -76,7 +76,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 from httpx import HTTPStatusError, Response, TimeoutException
 from pydantic import ValidationError
 
-from app.core import usage_counter
+from app.core import cache_status, usage_counter
 from app.core.config import settings
 from app.core.http_client import get_client
 from app.core.refresco import horizonte_de_refresco
@@ -1073,8 +1073,10 @@ async def get_smn_alertas(
     horizonte = horizonte_de_refresco()
 
     if _refresco_en_fondo and horizonte is None and passes == 1 and _is_available(_state, _monotonic()):
+        cache_status.record(True)
         return _respuesta(_state, True, now, lat, lon)
 
+    cache_status.record(not _refresh_due(_state, _monotonic()))
     async with _cache_lock:
         if _refresh_due(_state, _monotonic()) or _refresh_soon(_state, _monotonic(), horizonte):
             _refresco_en_fondo = horizonte is not None

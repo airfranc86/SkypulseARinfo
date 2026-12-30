@@ -12,7 +12,7 @@ from typing import Final
 import httpx
 from cachetools import TTLCache
 
-from app.core import usage_counter
+from app.core import cache_status, usage_counter
 from app.core.config import settings
 from app.core.http_client import get_client
 from app.utils.parsing import parse_float
@@ -136,6 +136,7 @@ async def _load_stations() -> tuple[list[dict], bool] | None:
     Lista de estaciones y si salió del caché. None ante fallo del fetch o backoff activo.
     Un fallo arranca el caché negativo; un éxito lo limpia.
     """
+    cache_status.record(_CACHE_KEY in _station_cache or _in_backoff())
     # La lista cacheada tiene prioridad; el backoff solo evita fetches nuevos.
     if _CACHE_KEY not in _station_cache and _in_backoff():
         return None

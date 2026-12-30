@@ -22,7 +22,7 @@ import httpx
 from cachetools import TLRUCache
 from PIL import Image
 
-from app.core import usage_counter
+from app.core import cache_status, usage_counter
 from app.core.config import settings
 from app.core.http_client import get_client
 from app.core.refresco import horizonte_de_refresco
@@ -203,6 +203,7 @@ async def get_volcanes() -> VolcanesResponse:
     horizonte = horizonte_de_refresco()
     # Con copia vigente nadie espera el candado: la precarga puede tenerlo mientras la renueva.
     cached = _volcanes_cache.get(_CACHE_KEY)
+    cache_status.record(cached is not None)
     if cached is not None and horizonte is None:
         return cached
     async with _cache_lock:

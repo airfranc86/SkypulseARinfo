@@ -14,6 +14,7 @@ from PIL import Image
 import app.services.oavv as oavv
 import app.services.smn_alertas as smn_alertas
 from app.core.cache import SingleFlightCache
+from app.core import sampling
 from app.core.config import Settings, settings
 from app.core.refresco import refrescando
 from app.core.rate_limit_pause import openmeteo_pause
@@ -266,3 +267,8 @@ async def test_nobody_waits_for_the_smn_refresh_the_job_is_doing(monkeypatch) ->
         assert (await asyncio.wait_for(smn_alertas.get_smn_alertas(), 1)).available
         soltar.set()
         await renovacion
+
+
+def test_the_job_is_not_counted_as_a_user_read() -> None:
+    assert sampling.traffic_kind(RUTA) == "job"
+    assert sampling.traces_sampler({"asgi_scope": {"path": RUTA}}) == sampling.ALERT_JOB_SAMPLE_RATE
