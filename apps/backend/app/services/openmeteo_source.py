@@ -158,6 +158,20 @@ def _retry_after_seconds(response: Response) -> float | None:
         return None
 
 
+def _proxy_headers() -> dict[str, str]:
+    secret = settings.openmeteo_proxy_secret
+    return {"X-Proxy-Secret": secret} if secret else {}
+
+
+def _rejection_reason(response: Response) -> str:
+    """El `reason` del JSON de error de Open-Meteo (dice qué límite se pasó: por minuto, hora o día)."""
+    try:
+        reason = response.json()["reason"]
+    except (ValueError, KeyError, TypeError):
+        return "-"
+    return reason[:200] if isinstance(reason, str) else "-"
+
+
 class HttpOpenMeteoSource:
     """The real Open-Meteo over the shared httpx client; counts exactly one `open_meteo` per logical call."""
 
@@ -191,6 +205,7 @@ class HttpOpenMeteoSource:
             response = await fetch_with_retry(
                 client, "GET", settings.openmeteo_base_url,
                 params=params,
+                headers=_proxy_headers(),
                 timeout=settings.http_timeout_seconds,
                 # Un 429 es por IP compartida: reintentar medio segundo después solo suma carga. Sube de inmediato
                 # y acá se abre la pausa.
@@ -206,6 +221,7 @@ class HttpOpenMeteoSource:
         except Exception as exc:
             if isinstance(exc, HTTPStatusError) and exc.response.status_code == 429:
                 openmeteo_pause.trip(_retry_after_seconds(exc.response))
+                logger.warning("Open-Meteo 429, motivo: %r", _rejection_reason(exc.response))
             logger.warning(failure_message, *log_args, exc)
             return None
 
