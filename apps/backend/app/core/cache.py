@@ -38,6 +38,8 @@ from typing import Awaitable, Callable, Generic, Protocol, TypeVar
 
 from cachetools import TLRUCache, TTLCache
 
+from . import cache_status
+
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
@@ -224,10 +226,12 @@ class SingleFlightCache(Generic[T]):
                 self._hits += 1
                 logger.debug("%s cache hit: %s", self._name, key)
                 _report(outcome, True)
+                cache_status.record(True)
                 return self._cache[key]
 
             if key in self._failure_cache:
                 self._hits += 1
+                cache_status.record(True)  # a remembered failure: nothing is asked
                 stale = self._stale_get(key)
                 if stale is not None:
                     logger.debug("%s failure-cache hit — sirviendo stale: %s", self._name, key)
@@ -243,6 +247,7 @@ class SingleFlightCache(Generic[T]):
                     self._hits += 1
                     self._note_stale(entry[1])
                     self._start_refresh(key, fetch, persist)
+                    cache_status.record(True)
                     _report(outcome, True)
                     return entry[0]
 
@@ -265,6 +270,7 @@ class SingleFlightCache(Generic[T]):
                 return await self.get_or_fetch(
                     key, fetch, outcome=outcome, persist=persist, allow_stale=allow_stale
                 )
+            cache_status.record(False)  # it waited for another request's fetch
             if waiter.error is not None:  # type: ignore[union-attr]
                 raise waiter.error  # type: ignore[union-attr]
             _report(outcome, waiter.from_cache)  # type: ignore[union-attr]
@@ -293,6 +299,7 @@ class SingleFlightCache(Generic[T]):
                 copy = await self._cold_copy(key)
                 if copy is not None:
                     refresh_after = True
+                    cache_status.record(True)
                     responsible_slot.data = copy
                     responsible_slot.from_cache = True
                     responsible_slot.settled = True
@@ -302,7 +309,7 @@ class SingleFlightCache(Generic[T]):
             used: list[float] = []
             token = _stale_used.set(used)
             try:
-                result = await fetch()
+                result = await cache_status.tracked_fetch(fetch, not_attempted=FetchRefused)
             finally:
                 _stale_used.reset(token)
             for deadline in used:
@@ -408,6 +415,7 @@ class SingleFlightCache(Generic[T]):
     ) -> None:
         _fresh_only.set(True)   # la tarea tiene su copia del contexto
         _stale_used.set(None)
+        cache_status.start()    # lo que haga este refresco no cuenta para el pedido que lo disparó
         await self._lead(key, fetch, slot, None, persist)
 
     def _refresh_done(self, key: str, slot: _InFlight[T], task: asyncio.Task) -> None:

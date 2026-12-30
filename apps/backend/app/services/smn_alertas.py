@@ -76,7 +76,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 from httpx import HTTPStatusError, Response, TimeoutException
 from pydantic import ValidationError
 
-from app.core import usage_counter
+from app.core import cache_status, usage_counter
 from app.core.config import settings
 from app.core.http_client import get_client
 from app.core.upstash import get_redis
@@ -1104,7 +1104,9 @@ async def get_smn_alertas(
     state, mono = _state, _monotonic()
     if allow_stale and _refresh_due(state, mono) and _serve_while_refreshing(state, mono):
         _refresh_in_background()
+        cache_status.record(True)
     else:
+        cache_status.record(not _refresh_due(state, mono))
         state = await _refresh_if_due(passes)
 
     return _respuesta(state, _is_available(state, _monotonic()), now, lat, lon)

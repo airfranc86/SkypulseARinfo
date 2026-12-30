@@ -56,6 +56,7 @@ from typing import Any, Literal
 import httpx
 from cachetools import TTLCache
 
+from app.core import cache_status
 from app.core.config import settings
 from app.core.counter import MemoryCounter, RedisCounter, current_cycle
 from app.core.http_client import get_client
@@ -308,12 +309,14 @@ async def fetch_metar(
     cached = _get_cache(kind).get(icao)
     if cached is not None:
         logger.info("checkwx_cache_hit kind=%s icao=%s", kind, icao)
+        cache_status.record(True)
         return cached
 
     key = (kind, icao)
     stale = (_taf_last if kind == "taf" else _metar_last).get(icao)
     if stale is not None:
         logger.info("checkwx_stale_hit kind=%s icao=%s", kind, icao)
+        cache_status.record(True)
         if key not in _failures and key not in _inflight:
             try:
                 _launch_flight(icao, kind, counter, client)
@@ -324,11 +327,13 @@ async def fetch_metar(
     remembered_until = _failures.get(key)
     if remembered_until is not None:
         logger.info("checkwx_failure_hit kind=%s icao=%s", kind, icao)
+        cache_status.record(True)
         raise CheckWXUnavailableError(
             "recent_failure", retry_after=_whole_seconds(remembered_until - _now())
         )
 
     flight = _inflight.get(key) or _launch_flight(icao, kind, counter, client)
+    cache_status.record(False)
     # shield: a caller that goes away must not cancel the call the others are waiting for.
     return await asyncio.shield(flight)
 

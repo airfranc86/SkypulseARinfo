@@ -22,7 +22,7 @@ import httpx
 from cachetools import TLRUCache
 from PIL import Image
 
-from app.core import usage_counter
+from app.core import cache_status, usage_counter
 from app.core.config import settings
 from app.core.http_client import get_client
 from app.schemas.volcanes import ALERT_HEX, AlertLevel, Volcan, VolcanesResponse
@@ -229,13 +229,16 @@ async def get_volcanes() -> VolcanesResponse:
     """
     cached = _volcanes_cache.get(_CACHE_KEY)
     if cached is not None:
+        cache_status.record(True)
         return cached
     if _last is not None:
         response, fetched_at = _last
         max_age = SWR_MAX_AGE_SECONDS if response.available else PARTIAL_SWR_MAX_AGE_SECONDS
         if _now() - fetched_at <= max_age:
             _refresh_in_background()
+            cache_status.record(True)
             return response
+    cache_status.record(False)
     return await _refresh()
 
 

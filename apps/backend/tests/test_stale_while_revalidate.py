@@ -13,6 +13,7 @@ import pytest
 import respx
 from cachetools import TTLCache
 
+import app.core.cache_status as cache_status
 import app.services.checkwx as checkwx
 import app.services.oavv as oavv
 import app.services.openmeteo as openmeteo
@@ -342,3 +343,18 @@ async def test_checkwx_answers_with_the_last_copy_while_asking_again(monkeypatch
     await asyncio.gather(*list(checkwx._inflight.values()))
     assert await checkwx.fetch_metar("SACO", kind) == {"data": ["nueva"]}
     checkwx._reset_for_tests()
+
+
+async def test_an_answer_from_the_copy_counts_as_a_cache_hit_and_the_refresh_does_not_count():
+    reloj, fuente = _Reloj(), _Fuente("vieja", "nueva")
+    cache = _cache(reloj)
+    await cache.get_or_fetch("k", fuente)
+    reloj.t += 61
+    token = cache_status.start()
+    try:
+        await _sin_esperar(cache.get_or_fetch("k", fuente))
+        fuente.abrir.set()
+        await cache.flush_refreshes()
+        assert cache_status.status() == "hit"
+    finally:
+        cache_status.reset(token)
