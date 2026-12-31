@@ -43,7 +43,7 @@ const DISASTERS: DisasterCard[] = [
     badgeLabel: 'Sin aviso · Acción inmediata',
     description: 'El suelo se abre o desplaza súbitamente — edificios colapsan, el polvo llena el aire y las grietas pueden extenderse kilómetros. Liberación súbita de energía acumulada en la corteza terrestre. Puede desencadenar deslizamientos y tsunamis secundarios.',
     dateFact: '1960 Valdivia (Chile), M9.5 — el más poderoso jamás registrado. Dejó 2 millones de personas afectadas y un tsunami que cruzó el Pacífico hasta Japón y Hawaii.',
-    curiosity: 'La energía liberada en Valdivia equivale a 178 megatones de TNT — más que la suma de todos los ensayos nucleares de la historia combinados.',
+    curiosity: 'Cada punto entero de magnitud libera unas 32 veces más energía: un M9.5 como el de Valdivia libera unas mil veces la de un M7.5.',
     action: 'Cubrí cabeza y cuello bajo mesa sólida; alejate de ventanas y paredes externas',
     sources: [
       { label: 'USGS Earthquake Map', url: 'https://earthquake.usgs.gov/earthquakes/map/' },
@@ -183,7 +183,7 @@ const DISASTERS: DisasterCard[] = [
     badgeLabel: 'Aviso de días · Hidratarse y buscar fresco',
     description: 'El sol pega sin nubes, el asfalto brilla de calor y el horizonte tiembla con ondas de aire caliente. No hay viento y la noche no refresca. Período de tres o más días con temperaturas muy por encima del promedio histórico — el calor extremo es más letal por año que los tornados, huracanes e inundaciones juntos en la mayoría de países.',
     dateFact: 'Europa, agosto 2003 — ola de calor con temperaturas récord de hasta 47,9°C dejó más de 70.000 muertos en dos semanas, principalmente adultos mayores en Francia e Italia.',
-    curiosity: 'El cuerpo humano tolera 48°C en aire seco, pero a 35°C con 100% de humedad la sudoración deja de enfriar y el organismo colapsa en menos de una hora — sin importar la condición física.',
+    curiosity: 'El cuerpo humano tolera 48°C en aire seco, pero a 35°C con 100% de humedad la sudoración deja de enfriar: unas seis horas así pueden ser mortales incluso para una persona sana.',
     action: 'Tomá agua antes de sentir sed, cerrá persianas al mediodía y buscá un espacio con aire acondicionado al menos 3 horas por día',
     sources: [
       { label: 'SMN Argentina', url: 'https://www.smn.gob.ar/' },
@@ -204,7 +204,7 @@ const DISASTERS: DisasterCard[] = [
     description: 'Piedras de hielo caen a más de 150 km/h, rompiendo vidrios, perforando techos y dejando el suelo blanco como si hubiera nevado. Una tormenta puede durar menos de 10 minutos. Formado dentro de cumulonimbos gigantes donde las corrientes ascendentes llevan gotas de agua hasta capas de -50°C — una sola tormenta puede destruir una cosecha entera en minutos.',
     dateFact: 'Córdoba, Argentina, febrero 2015 — granizo de hasta 14 cm de diámetro afectó más de 40.000 viviendas y fue declarado desastre nacional; uno de los eventos más documentados de América del Sur.',
     curiosity: 'El granizo se forma en capas como una cebolla: cada anillo representa un viaje completo de la piedra hacia arriba y abajo dentro de la nube — algunas hacen ese recorrido hasta 25 veces antes de caer.',
-    action: 'Entrá al interior de un edificio y alejate de ventanas; con granizo grande, 30 segundos al aire libre pueden romper el parabrisas',
+    action: 'Entrá a un edificio y alejate de las ventanas; si vas en auto, quedate adentro y estacioná en un lugar seguro, mejor bajo techo',
     sources: [
       { label: 'SMN Argentina', url: 'https://www.smn.gob.ar/' },
       { label: 'NOAA Severe Weather', url: 'https://www.weather.gov/safety/thunderstorm-hail' },
@@ -227,7 +227,7 @@ const DISASTERS: DisasterCard[] = [
     action: 'Si llueve ceniza, cubrí nariz y boca con tela húmeda y sellá puertas y ventanas con cinta; la ceniza fina es más peligrosa que el humo',
     sources: [
       { label: 'Smithsonian Volcanoes', url: 'https://volcano.si.edu/' },
-      { label: 'INPRES Argentina', url: 'https://www.inpres.gob.ar/' },
+      { label: 'OAVV-SEGEMAR', url: 'https://oavv.segemar.gob.ar/' },
     ],
   },
 ]

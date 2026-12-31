@@ -123,7 +123,7 @@ const RISK_TOOLS: readonly Tool[] = [
   }, { accent: '#f0a030', label: '#ae762a' }),
   onLayer({
     id: 'disasters', path: '/desastres', label: 'Desastres', title: 'Desastres naturales',
-    description: '7 fenómenos globales: datos históricos, fuentes y qué hacer.', Icon: TriangleAlert, family: 'risks',
+    description: '10 fenómenos globales: datos históricos, fuentes y qué hacer.', Icon: TriangleAlert, family: 'risks',
   }, 'ground'),
 ]
 
@@ -137,8 +137,8 @@ const SKY_TOOLS: readonly Tool[] = [
     description: 'Qué lluvia esperar según el tipo de nube en el cielo.', Icon: CloudRain, family: 'sky',
   }, 'clouds'),
   onLayer({
-    id: 'radar', path: '/radar', label: 'Radar', title: 'Radar y satélite',
-    description: 'Cómo interpretar colores de radar e imágenes satelitales IR.', Icon: Radar, family: 'sky',
+    id: 'radar', path: '/radar', label: 'Radar', title: 'Cómo leer el radar',
+    description: 'Qué significan los colores del radar y del satélite, con enlace a un radar en vivo.', Icon: Radar, family: 'sky',
   }, 'space'),
   onLayer({
     id: 'fog', path: '/niebla', label: 'Niebla', title: 'Niebla y visibilidad',

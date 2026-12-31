@@ -2,7 +2,9 @@ import { useState, useId } from 'react'
 import { FadeContent } from '@/components/animated/FadeContent'
 import { Dither } from '@/components/animated/Dither'
 import { ScanText } from '@/components/animated/ScanText'
+import { ExternalLink } from 'lucide-react'
 import { RADAR_IMAGENES } from '@/lib/radarImagenes'
+import { SMN_RADAR_URL } from '@/lib/siteLinks'
 
 // ---------------------------------------------------------------------------
 // Data
@@ -114,6 +116,20 @@ export function Radar() {
           <p className="text-sm max-w-lg mx-auto leading-relaxed" style={{ color: 'var(--color-muted-foreground)' }}>
             No hace falta ser meteorólogo para leer un radar o una imagen satelital. Dos herramientas, un idioma.
           </p>
+          <a
+            href={SMN_RADAR_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-5 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--color-primary)]"
+            style={{ background: 'var(--color-primary)', color: 'var(--color-background)' }}
+          >
+            Ver el radar del SMN
+            <ExternalLink size={16} aria-hidden="true" />
+            <span className="sr-only">(se abre en otra pestaña)</span>
+          </a>
+          <p className="mt-2 text-sm" style={{ color: 'var(--color-muted-foreground)' }}>
+            Esta página es una guía: la imagen en vivo está en el sitio oficial.
+          </p>
         </div>
 
         <div className="space-y-12">
@@ -213,7 +229,7 @@ export function Radar() {
               Cómo leer el satélite infrarrojo
             </h2>
             <p className="text-xs mb-5" style={{ color: 'var(--color-muted-foreground)' }}>
-              En el satélite IR: <strong style={{ color: 'var(--color-foreground)' }}>más blanco = nube más alta y más fría = más peligrosa</strong>. Lo negro es tierra o mar despejado.
+              Hay dos versiones de la misma imagen. <strong style={{ color: 'var(--color-foreground)' }}>En grises</strong>, cuanto más blanca, más alta y más fría es la nube; lo negro es tierra o mar despejado. <strong style={{ color: 'var(--color-foreground)' }}>En color</strong>, como la del ejemplo de arriba, las nubes más altas y frías son las que tienen color. La tabla es para la versión en grises.
             </p>
             <div className="rounded-xl overflow-hidden border" style={{ borderColor: 'var(--color-border)' }}>
               {SAT_SCALE.map((row, i) => (

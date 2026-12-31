@@ -12,6 +12,9 @@ export const OPEN_METEO_LICENCE_URL = 'https://open-meteo.com/en/licence'
 /** SMN (Servicio Meteorológico Nacional) home: credit link for the official alerts. */
 export const SMN_URL = 'https://www.smn.gob.ar/'
 
+/** SMN radar images: SkyPulse explains how to read a radar, it does not show one. */
+export const SMN_RADAR_URL = 'https://www.smn.gob.ar/radar'
+
 /**
  * Legal text of CC BY 4.0: the licence the SMN open CAP feed declares for the official alerts in its own
  * copyright line (checked on the real feed, 2026-10-06). Other SMN open data may carry a different licence.

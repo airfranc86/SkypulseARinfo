@@ -13,6 +13,7 @@ import { FadeContent } from '@/components/animated/FadeContent'
 import { ElectricBorder } from '@/components/animated/ElectricBorder'
 import { ModelBadge } from '@/components/ui/ModelBadge'
 import { ColdStartNotice, LoadError } from '@/components/ui/LoadError'
+import { southWest } from '@/lib/coordenadas'
 import { isWaitingForColdStart } from '@/lib/loadError'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { MeltText } from '@/components/animated/MeltText'
@@ -72,7 +73,7 @@ function VolcanCard({ volcan, featured = false }: { volcan: Volcan; featured?: b
 
       <div className="flex items-center justify-between mt-3">
         <span className="text-[.6rem]" style={{ color: 'var(--color-muted-foreground)' }}>
-          {volcan.lat.toFixed(2)}° S · {Math.abs(volcan.lon).toFixed(2)}° O
+          {southWest(volcan.lat, volcan.lon)}
         </span>
         <span className="text-[.6rem]" style={{ color: 'var(--color-info)' }}>Ver en SEGEMAR →</span>
       </div>
