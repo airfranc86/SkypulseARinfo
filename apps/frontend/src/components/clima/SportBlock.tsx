@@ -6,7 +6,7 @@ import { LABEL_COLOR, scoreToLabel } from '@/lib/qualityScale'
 import { CircleCheck, Clock, Footprints, TriangleAlert } from 'lucide-react'
 import { WeatherIcon } from '@/components/ui/WeatherIcon'
 import { SPORT_FACTOR_ICON_CODES, sunIconCode } from '@/lib/toolIcons'
-import { fromHourText, stormOutsideMadrugada } from '@/lib/madrugada'
+import { fromHourText, stormAhead } from '@/lib/madrugada'
 import type { WeatherIconCode } from '@/lib/weatherIconCodes'
 import { sunChipLabel } from '@/lib/sunChip'
 import {
@@ -39,7 +39,7 @@ export function SportBlock({ lat, lon, current: observed, hourlyEntries }: Sport
 
   if (!data) return null
 
-  const hasStormRisk = stormOutsideMadrugada(hourlyEntries)
+  const hasStormRisk = stormAhead(hourlyEntries, data.from_hour)
 
   // De madrugada el resultado es para las 06:00: lo observado ahora no corresponde.
   const validFor = fromHourText(data.from_hour)

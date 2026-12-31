@@ -43,7 +43,7 @@ export function HacerDeporte({ location }: Props) {
             lat={lat}
             lon={lon}
             current={dash?.current ?? null}
-            hourlyEntries={dash?.hourly.entries.slice(0, 12)}
+            hourlyEntries={dash?.hourly.entries}
           />
           <MadrugadaNote />
         </div>
