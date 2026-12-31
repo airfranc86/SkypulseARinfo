@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Final
 
@@ -17,6 +18,7 @@ from httpx import HTTPStatusError, TimeoutException as HttpxTimeout
 from app.core import cache_status, usage_counter
 from app.core.config import settings
 from app.core.http_client import get_client
+from app.core.refresco import horizonte_de_refresco, refrescando
 from app.schemas.earthquakes import EarthquakeEvent, EarthquakesResponse
 from app.services.smn import haversine
 
@@ -25,6 +27,51 @@ logger = logging.getLogger(__name__)
 _CACHE_KEY: Final = "emsc_ar_recent"
 _event_cache: TTLCache = TTLCache(maxsize=1, ttl=settings.cache_ttl_earthquakes_seconds)
 _cache_lock = asyncio.Lock()
+_fetched_at: dict[str, float] = {}
+
+
+def _now() -> float:
+    return time.monotonic()
+
+
+def _current() -> list[list[str]] | None:
+    """The cached copy, unless the warmup job is running and it expires before the job's next run."""
+    cached = _event_cache.get(_CACHE_KEY)
+    horizon = horizonte_de_refresco()
+    if cached is None or horizon is None:
+        return cached
+    left = _fetched_at.get("en", 0.0) + settings.cache_ttl_earthquakes_seconds - _now()
+    return cached if left >= horizon else None
+
+
+async def _cached_rows() -> list[list[str]]:
+    """The rows from the cache, or from EMSC. Raises when EMSC fails; the copy in the cache stays.
+
+    With a current copy nobody waits for the lock: the warmup job holds it while it renews.
+    """
+    cached = _current()
+    cache_status.record(cached is not None)
+    if cached is not None:
+        return cached
+    async with _cache_lock:
+        cached = _current()
+        if cached is not None:
+            return cached
+        rows = await _fetch_emsc()
+        _event_cache[_CACHE_KEY] = rows
+        _fetched_at["en"] = _now()
+        return rows
+
+
+async def precargar() -> bool:
+    """Renew the copy if it is about to expire. False when EMSC did not answer."""
+    try:
+        with refrescando(horizonte_de_refresco() or 90.0):
+            await _cached_rows()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("EMSC warmup failed: %s", type(exc).__name__)
+        return False
+    return True
 
 _EMSC_URL: Final = "https://www.seismicportal.eu/fdsnws/event/1/query"
 
@@ -123,13 +170,7 @@ async def get_recent_earthquakes(
     """
     rows: list[list[str]] = []
     try:
-        cache_status.record(_CACHE_KEY in _event_cache)
-        async with _cache_lock:
-            if _CACHE_KEY in _event_cache:
-                rows = _event_cache[_CACHE_KEY]
-            else:
-                rows = await _fetch_emsc()
-                _event_cache[_CACHE_KEY] = rows
+        rows = await _cached_rows()
     except HttpxTimeout:
         logger.warning("EMSC request timeout")
     except HTTPStatusError as exc:

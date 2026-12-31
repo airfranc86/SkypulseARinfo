@@ -172,10 +172,30 @@ def _rejection_reason(response: Response) -> str:
     return reason[:200] if isinstance(reason, str) else "-"
 
 
+# One semaphore per event loop (tests run many): a semaphore belongs to the loop that first waited on it.
+_slots: tuple[asyncio.AbstractEventLoop, int, asyncio.Semaphore] | None = None
+
+
+def _call_slots() -> asyncio.Semaphore:
+    global _slots
+    loop, limit = asyncio.get_running_loop(), settings.openmeteo_max_concurrent
+    if _slots is None or _slots[0] is not loop or _slots[1] != limit:
+        _slots = (loop, limit, asyncio.Semaphore(limit))
+    return _slots[2]
+
+
 class HttpOpenMeteoSource:
     """The real Open-Meteo over the shared httpx client; counts exactly one `open_meteo` per logical call."""
 
     async def get_json(self, params: Mapping[str, object], failure_message: str, *log_args: object) -> Any:
+        """As `_get_json`, with at most `openmeteo_max_concurrent` calls in flight.
+
+        The pause and the budget are checked after the wait: a queued call does not go out once a 429 opened the pause.
+        """
+        async with _call_slots():
+            return await self._get_json(params, failure_message, *log_args)
+
+    async def _get_json(self, params: Mapping[str, object], failure_message: str, *log_args: object) -> Any:
         """Pide `params` a Open-Meteo y devuelve el JSON, o None ante cualquier fallo (con `failure_message`).
 
         Con la pausa ante el 429 abierta no sale a la red: ni pedido, ni reintento, ni suma al contador
