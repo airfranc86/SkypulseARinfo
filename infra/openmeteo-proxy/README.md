@@ -12,7 +12,7 @@ El Worker solo reenvía `GET /v1/forecast` y exige la cabecera `X-Proxy-Secret`.
 ## Publicarlo
 
 Desde el panel de Cloudflare: **Workers & Pages → Create → Start with Hello World**, nombre
-`skypulse-openmeteo`, pegar `src/worker.js`, **Deploy**, y en **Settings → Variables and Secrets** agregar el
+`skypulsearinfo`, pegar `src/worker.js`, **Deploy**, y en **Settings → Variables and Secrets** agregar el
 secreto `PROXY_SECRET` (un valor largo al azar).
 
 O desde una terminal, en esta carpeta:
@@ -27,7 +27,7 @@ npx wrangler secret put PROXY_SECRET
 | Variable | Valor |
 |---|---|
 | `OPENMETEO_PROXY_SECRET` | el mismo valor que `PROXY_SECRET` |
-| `OPENMETEO_BASE_URL` | `https://skypulse-openmeteo.<subdominio>.workers.dev/v1/forecast` |
+| `OPENMETEO_BASE_URL` | `https://skypulsearinfo.<subdominio>.workers.dev/v1/forecast` |
 
 Para volver atrás, borrar las dos variables.
 
