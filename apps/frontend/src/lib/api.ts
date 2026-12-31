@@ -134,6 +134,9 @@ export interface ToolResult {
   humidity: number | null
   wind_speed: number | null
   precip: number | null
+  /** Solo deporte: la sensación térmica y el UV de esta hora que usó el puntaje. */
+  feels_like?: number | null
+  uv_index?: number | null
   source?: string
 }
 

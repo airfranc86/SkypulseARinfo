@@ -73,3 +73,40 @@ export function sportDetail(input: {
   const text = input.reason.trim()
   return text === '' ? { kind: 'none' } : { kind: 'reason', text }
 }
+
+/** El dato que usó el puntaje; el observado solo entra si el puntaje no lo trae. */
+export function scoredOr(scored: number | null | undefined, observed: number | null | undefined): number | null {
+  return scored ?? observed ?? null
+}
+
+export interface SportWarning {
+  kind: 'heat' | 'cold' | 'uv'
+  text: string
+  severity: 'warning' | 'danger'
+}
+
+/** Mismos cortes que `SPORT_HEAT_*_C`, `SPORT_COLD_CAUTION_C` y `SPORT_UV_AVOID` de calculators.py. */
+const HEAT_CAUTION_C = 32
+const HEAT_DANGER_C = 39
+const UV_AVOID = 8
+const UV_EXTREME = 11
+
+/** Aviso por sensación térmica: el motivo por el que el puntaje baja con calor o bajo cero. */
+export function thermalWarning(feelsLikeC: number | null): SportWarning | null {
+  if (feelsLikeC === null) return null
+  const lead = `Sensación de ${Math.round(feelsLikeC)} °C`
+  if (feelsLikeC < 0) return { kind: 'cold', text: `${lead} — riesgo de hipotermia`, severity: 'danger' }
+  if (feelsLikeC >= HEAT_DANGER_C) return { kind: 'heat', text: `${lead} — riesgo de golpe de calor`, severity: 'danger' }
+  if (feelsLikeC >= HEAT_CAUTION_C) return { kind: 'heat', text: `${lead} — bajá el ritmo y tomá agua`, severity: 'warning' }
+  return null
+}
+
+/** Aviso por UV de esta hora, desde el nivel en que la OMS recomienda no estar afuera al mediodía. */
+export function uvWarning(uv: number | null): SportWarning | null {
+  if (uv === null || Math.round(uv) < UV_AVOID) return null
+  return {
+    kind: 'uv',
+    text: `UV ${Math.round(uv)} — mejor temprano o al atardecer; con protector solar`,
+    severity: Math.round(uv) >= UV_EXTREME ? 'danger' : 'warning',
+  }
+}

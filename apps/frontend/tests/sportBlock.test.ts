@@ -5,10 +5,13 @@ import { MIN_TEXT_CONTRAST, contrastRatio } from '../src/lib/navContrast.ts'
 import {
   SPORT_DANGER_TEXT,
   rainIndicatorText,
+  scoredOr,
   scoredHumidity,
   scoredWindSpeed,
   severityPrefix,
   sportDetail,
+  thermalWarning,
+  uvWarning,
   type SportLabel,
 } from '../src/lib/sportBlock.ts'
 
@@ -101,4 +104,41 @@ test('SPORT_DANGER_TEXT: el rojo del texto de 12 px llega a 4,5:1 sobre la tarje
   assert.ok(contrastRatio(SPORT_DANGER_TEXT, card) >= MIN_TEXT_CONTRAST, `contraste ${contrastRatio(SPORT_DANGER_TEXT, card)}`)
   // Fondo del BorderGlow de la tarjeta "Excelente" (SportBlock.tsx).
   assert.ok(contrastRatio(SPORT_DANGER_TEXT, '#0d1625') >= MIN_TEXT_CONTRAST)
+})
+
+// ── U02: el calor, el frío y el UV que bajan el puntaje se nombran en la tarjeta ──
+
+test('thermalWarning: avisa desde 32 °C de sensación y es peligro desde 39 °C', () => {
+  assert.equal(thermalWarning(31.4), null)
+  assert.equal(thermalWarning(32)?.severity, 'warning')
+  assert.match(thermalWarning(33)!.text, /Sensación de 33 °C/)
+  assert.equal(thermalWarning(39)?.severity, 'danger')
+  assert.match(thermalWarning(42)!.text, /golpe de calor/)
+})
+
+test('thermalWarning: bajo cero es peligro; templado o sin dato no dice nada', () => {
+  assert.equal(thermalWarning(-1)?.severity, 'danger')
+  assert.equal(thermalWarning(-1)?.kind, 'cold')
+  assert.equal(thermalWarning(18), null)
+  assert.equal(thermalWarning(null), null)
+})
+
+test('uvWarning: usa el mismo corte redondeado que el puntaje (8)', () => {
+  assert.equal(uvWarning(7.4), null)
+  assert.equal(uvWarning(null), null)
+  assert.match(uvWarning(7.5)!.text, /^UV 8/)
+  assert.equal(uvWarning(11)?.severity, 'danger')
+})
+
+test('scoredOr: el dato del puntaje manda, también si es 0', () => {
+  assert.equal(scoredOr(0, 9), 0)
+  assert.equal(scoredOr(undefined, 9), 9)
+  assert.equal(scoredOr(null, null), null)
+})
+
+test('SportBlock muestra el titular y la sensación y el UV que usó el puntaje', () => {
+  const src = readFileSync(new URL('../src/components/clima/SportBlock.tsx', import.meta.url), 'utf8')
+  assert.match(src, /scoredOr\(data\.feels_like,/)
+  assert.match(src, /scoredOr\(data\.uv_index,/)
+  assert.match(src, /\{data\.headline\}/)
 })
