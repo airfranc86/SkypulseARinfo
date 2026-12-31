@@ -27,7 +27,10 @@ async def create_client() -> None:
     global _client
     _client = httpx.AsyncClient(
         timeout=httpx.Timeout(settings.http_timeout_seconds),
-        limits=httpx.Limits(max_connections=40, max_keepalive_connections=10),
+        # httpx drops an idle connection after 5 s by default. Traffic here is sparse, so almost every request paid
+        # a new TCP + TLS handshake, slow on the free plan's fraction of a CPU (Sentry, 31/12: the same Upstash host
+        # took 15 ms on a warm connection and 270 to 1100 ms on a new one).
+        limits=httpx.Limits(max_connections=40, max_keepalive_connections=10, keepalive_expiry=120.0),
     )
 
 

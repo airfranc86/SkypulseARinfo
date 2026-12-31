@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import logging.config
 import math
@@ -155,7 +156,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi import _rate_limit_exceeded_handler
 
 from .core import cache_status
-from .core.client_context import reset_client_key, set_client_key
+from .core.client_context import PRECARGA_JOB_CLIENT_KEY, con_clave_de_cliente, reset_client_key, set_client_key
 from .core.config import settings
 from .core.counter import MemoryCounter, RedisCounter
 from .core.http_client import create_client, close_client
@@ -165,6 +166,7 @@ from .core import usage_counter
 from .services.asistente import cupos as cupos_del_asistente
 from .routers import alertas, asistente, earthquakes, incendios, metar, niebla, precarga, smn_alertas, taf, tools, volcanes, weather
 from .services import checkwx as checkwx_svc
+from .services import precarga as precarga_svc
 
 
 def setup_logging() -> None:
@@ -199,6 +201,15 @@ def setup_logging() -> None:
 logger = logging.getLogger("skypulse")
 
 
+async def _precarga_de_arranque() -> None:
+    """Un deploy vacía la memoria: se llena sin esperar a la corrida programada (hasta 5 minutos)."""
+    try:
+        with con_clave_de_cliente(PRECARGA_JOB_CLIENT_KEY):
+            await precarga_svc.precargar(horizonte=None)
+    except Exception as exc:  # noqa: BLE001 - nunca frena el arranque
+        logger.warning("precarga de arranque: falló (%s)", type(exc).__name__)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     setup_logging()
@@ -216,8 +227,12 @@ async def lifespan(app: FastAPI):
         logger.warning("checkwx_counter=memory — quota not persisted across restarts")
     asistente.revisar_configuracion()
     logger.info("SkyPulse backend starting...")
+    arranque = asyncio.create_task(_precarga_de_arranque()) if settings.precarga_activa else None
     yield
     logger.info("SkyPulse backend shutting down")
+    if arranque is not None and not arranque.done():
+        arranque.cancel()
+        await asyncio.gather(arranque, return_exceptions=True)
     await close_client()
 
 

@@ -12,8 +12,10 @@ from cachetools import TTLCache
 from httpx import AsyncClient, Response
 from PIL import Image
 
+import app.services.emsc as emsc
 import app.services.oavv as oavv
 import app.services.smn_alertas as smn_alertas
+import app.services.usgs as usgs
 from app.core.cache import SingleFlightCache
 from app.core import sampling
 from app.core.config import Settings, settings
@@ -33,6 +35,8 @@ CUERPO = b"{}"
 def estado_limpio():
     def _limpiar() -> None:
         oavv._volcanes_cache.clear()
+        emsc._event_cache.clear()
+        usgs._event_cache.clear()
         smn_alertas.reset_cache()
         precarga.reset_para_tests()
         openmeteo_budget._reset_budget_for_tests()
@@ -202,6 +206,8 @@ def fuentes(monkeypatch):
         smn = mock.get(url__startswith=settings.smn_cap_feed_url).mock(
             return_value=Response(200, content=b'<?xml version="1.0"?><rss version="2.0"><channel></channel></rss>')
         )
+        mock.get(url__startswith=emsc._EMSC_URL).mock(return_value=Response(200, text=""))
+        mock.get(url__startswith=settings.usgs_base_url).mock(return_value=Response(200, json={"features": []}))
         yield SimpleNamespace(om=om, awc=awc, volcanes=volcanes, smn=smn)
 
 

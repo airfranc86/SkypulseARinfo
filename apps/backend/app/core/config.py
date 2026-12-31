@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     # Total a read route waits for its external sources before answering with what it has (see `core/deadline.py`).
     # ASSUMED value: no measurement backs it yet. It does not cancel anything, so the HTTP timeouts still apply.
     request_deadline_seconds: float = Field(default=2.5, gt=0)
+    # Open-Meteo answers 429 "Too many concurrent requests" (31/12, 06:54 UTC). Its limit is not published; 5 lets one
+    # dashboard (5 different calls) go out at once and queues the rest.
+    openmeteo_max_concurrent: int = Field(default=5, ge=1)
     cache_ttl_seconds: int = 600           # 10 minutos — clima SMN
     cache_ttl_earthquakes_seconds: int = 300    # 5 minutos — USGS sismos (era 6h, causaba datos obsoletos)
     cache_ttl_volcanes_seconds: int = 7200      # 2 horas — OAVV volcanes

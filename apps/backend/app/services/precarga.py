@@ -1,7 +1,8 @@
 """Precarga de cachés: deja pedido de antemano lo que la gente espera de las fuentes lentas.
 
 Por cada punto de `settings.puntos_de_precarga` pide lo mismo que `/api/weather/dashboard` (ahora, diario de dos modelos,
-horario best_match y ECMWF, METAR cercano) y después los volcanes y los avisos del SMN. Todo pasa por las cachés de
+horario best_match y ECMWF, METAR cercano) y después los volcanes, los avisos del SMN y los sismos.
+La app hace además una corrida al arrancar (`main.py`): un deploy vacía la memoria. Todo pasa por las cachés de
 siempre, con `refrescando(HORIZONTE_SEGUNDOS)`: solo sale a la red lo que vence antes de la próxima corrida, así que
 correrla seguido no gasta de más. Va de a un punto por vez (cuida la CPU del plan gratis y los topes por minuto) y no
 cancela pedidos en vuelo: pasado el plazo, lo que falta queda para la corrida siguiente.
@@ -12,10 +13,12 @@ import asyncio
 import json
 import logging
 import time
+from contextlib import nullcontext
 
 from app.core.config import settings
 from app.core.rate_limit_pause import openmeteo_pause
-from app.core.refresco import refrescando
+from app.core.refresco import horizonte_de_refresco, refrescando
+from app.services import emsc, usgs
 from app.services.metar_observation import get_nearest_metar_observation
 from app.services.oavv import get_volcanes
 from app.services.openmeteo import (
@@ -76,15 +79,24 @@ async def _disponible(nombre: str, pedido) -> bool:
         return False
 
 
-async def precargar() -> dict[str, str | int]:
-    """Una corrida. Devuelve solo el estado y contadores: nunca coordenadas."""
+async def _precargar_sismos() -> bool:
+    """Las dos fuentes de sismos: una sola copia de cada una sirve a todos (el radio se filtra después)."""
+    return all(await asyncio.gather(emsc.precargar(), usgs.precargar()))
+
+
+async def precargar(*, horizonte: float | None = HORIZONTE_SEGUNDOS) -> dict[str, str | int]:
+    """Una corrida. Devuelve solo el estado y contadores: nunca coordenadas.
+
+    `horizonte=None` es la corrida de arranque: no fuerza pedidos, así lo que tiene copia guardada en Upstash entra a
+    memoria al instante y se refresca por detrás, y nadie queda esperando a la precarga.
+    """
     if _en_curso.locked():
         return {"estado": "en_curso"}
     async with _en_curso:
         inicio = time.monotonic()
         puntos = settings.puntos_de_precarga
-        cuentas = {"puntos": 0, "puntos_con_fallas": 0, "puntos_diferidos": 0, "volcanes": 0, "avisos_smn": 0}
-        with refrescando(HORIZONTE_SEGUNDOS):
+        cuentas = {"puntos": 0, "puntos_con_fallas": 0, "puntos_diferidos": 0, "volcanes": 0, "avisos_smn": 0, "sismos": 0}
+        with nullcontext() if horizonte is None else refrescando(horizonte):
             for i, (lat, lon) in enumerate(puntos):
                 if time.monotonic() - inicio >= PLAZO_SEGUNDOS:
                     cuentas["puntos_diferidos"] += len(puntos) - i
@@ -101,7 +113,9 @@ async def precargar() -> dict[str, str | int]:
                 cuentas["volcanes"] = int(await _disponible("volcanes", get_volcanes))
             if time.monotonic() - inicio < PLAZO_SEGUNDOS:
                 cuentas["avisos_smn"] = int(await _disponible("avisos del SMN", get_smn_alertas_en_corrida))
-        completa = cuentas["volcanes"] and cuentas["avisos_smn"] and not (
+            if time.monotonic() - inicio < PLAZO_SEGUNDOS:
+                cuentas["sismos"] = int(await _precargar_sismos())
+        completa = cuentas["volcanes"] and cuentas["avisos_smn"] and cuentas["sismos"] and not (
             cuentas["puntos_con_fallas"] or cuentas["puntos_diferidos"]
         )
         resumen: dict[str, str | int] = {
