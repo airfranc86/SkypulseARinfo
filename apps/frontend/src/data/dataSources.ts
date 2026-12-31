@@ -75,13 +75,6 @@ export const DATA_SOURCES: readonly DataSource[] = [
     providers: ['CheckWX', 'Aviation Weather Center (NOAA)'],
   },
   {
-    id: 'aeronautica',
-    title: 'Altitud de densidad y Cizalladura',
-    summary:
-      'Son cálculos propios de SkyPulse a partir de los valores que cargás. En Cizalladura, el viento puede precargarse desde el METAR del aeropuerto más cercano.',
-    providers: ['Aviation Weather Center (NOAA), solo para precargar el viento en Cizalladura'],
-  },
-  {
     id: 'terremotos',
     title: 'Terremotos',
     summary:
@@ -94,13 +87,6 @@ export const DATA_SOURCES: readonly DataSource[] = [
     summary:
       'El Observatorio Argentino de Vigilancia Volcánica (OAVV, del SEGEMAR) no publica una API: el nivel de alerta se lee del indicador de color que publica el observatorio. Si no se puede leer, el volcán figura "sin datos" en lugar de mostrar un nivel inventado. Los datos se guardan 2 horas antes de volver a consultarse.',
     providers: ['OAVV · SEGEMAR'],
-  },
-  {
-    id: 'mapa-presion',
-    title: 'Mapa de presión',
-    summary:
-      'Las isobaras y los centros de alta y baja presión los calcula SkyPulse con la presión a nivel del mar del modelo GFS (NOAA, EE. UU.), a 0,25° de resolución, hasta 5 días (120 horas) desde la corrida del modelo, en pasos de 3 horas. Se recalculan 4 veces al día, unas 5 horas después de cada corrida del modelo (00, 06, 12 y 18 UTC). Los centros sobre terreno de más de 1500 m no se marcan, porque ahí el cálculo a nivel del mar inventa altas y bajas. Es un pronóstico de modelo, no es un aviso oficial: para avisos, consultá al SMN. Los datos son de NOAA, modificados por SkyPulse: SkyPulse no está afiliado a NOAA ni cuenta con su aval. El mapa de fondo (costas, fronteras y ciudades) es de Natural Earth, de dominio público.',
-    providers: ['GFS (NOAA, EE. UU.)', 'Natural Earth'],
   },
   {
     id: 'explicativas',

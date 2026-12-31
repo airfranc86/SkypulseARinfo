@@ -5,7 +5,7 @@ const MARGIN = 24
 
 /**
  * ¿El rect pisa la esquina donde vive la burbuja? Un elemento marcado con
- * `data-scroll-bubble-guard` (p. ej. el resultado de Altitud de densidad) la
+ * `data-scroll-bubble-guard` (p. ej. el arco del día en Previsión) la
  * esconde mientras pasa por ahí, para no tapar valores alineados a la derecha.
  */
 function overlapsBubble(rect: DOMRect): boolean {

@@ -6,9 +6,18 @@
 //   del METAR: CheckWX convierte unidades y agrega decimales (Q1008 aparece como 1008.1 hPa).
 // - Las categorías de vuelo se miden en millas terrestres (FAA), como en el TAF; con su equivalente en km.
 
-import { parseObservedAt } from './windShearHelpers.ts'
 import { formatLocalInstant } from './taf.ts'
 import { cloudBaseFeet, cloudBaseText, cloudType, type CloudLayerData } from './cloudBase.ts'
+
+/** ISO sin designador de zona (`2026-10-02T14:48:00`): CheckWX informa UTC, `new Date` lo leería en hora local. */
+const ISO_WITHOUT_ZONE_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/
+
+export function parseObservedAt(raw: string | null | undefined): Date | null {
+  if (typeof raw !== 'string' || raw.trim() === '') return null
+  const text = raw.trim()
+  const date = new Date(ISO_WITHOUT_ZONE_RE.test(text) ? `${text}Z` : text)
+  return Number.isNaN(date.getTime()) ? null : date
+}
 
 const SM_IN_METERS = 1609.344
 const HPA_PER_INHG = 33.8639

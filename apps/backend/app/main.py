@@ -163,7 +163,7 @@ from .core.rate_limit import client_key, limiter
 from .core.upstash import UpstashRedis, configure_redis as configure_alertas_redis
 from .core import usage_counter
 from .services.asistente import cupos as cupos_del_asistente
-from .routers import aeronautica, alertas, asistente, earthquakes, incendios, metar, niebla, precarga, smn_alertas, taf, tools, volcanes, weather
+from .routers import alertas, asistente, earthquakes, incendios, metar, niebla, precarga, smn_alertas, taf, tools, volcanes, weather
 from .services import checkwx as checkwx_svc
 
 
@@ -340,13 +340,13 @@ _ICAO_PATHS = frozenset({"/api/metar", "/api/taf"})
 # Rutas con body JSON que no reciben coordenadas. `/api/alertas/` lleva la barra final a propósito:
 # `/api/alertas-smn` sí recibe lat/lon y conserva sus mensajes. `/api/asistente` recibe lat/lon DENTRO del body
 # junto con la pregunta: un cuerpo inválido es un pedido inválido, no "coordenadas inválidas".
-_INVALID_REQUEST_PREFIXES = ("/api/v1/aeronautica", "/api/alertas/", "/api/asistente")
+_INVALID_REQUEST_PREFIXES = ("/api/alertas/", "/api/asistente")
 
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     safe = _safe_errors(exc)
-    # Los endpoints de aeronáutica y de alertas push reciben un body JSON, y METAR/TAF reciben `icao`:
+    # Los endpoints de alertas push reciben un body JSON, y METAR/TAF reciben `icao`:
     # el mensaje de "coordenadas inválidas" no aplica.
     path = request.url.path
     if path.startswith(_INVALID_REQUEST_PREFIXES) or path.rstrip("/") in _ICAO_PATHS:
@@ -409,4 +409,3 @@ app.include_router(smn_alertas.router, prefix="/api/alertas-smn", tags=["alertas
 app.include_router(alertas.router,    prefix="/api/alertas",    tags=["alertas"])
 app.include_router(precarga.router,   prefix="/api/precarga",   tags=["precarga"])
 app.include_router(asistente.router,  prefix="/api/asistente",  tags=["asistente"])
-app.include_router(aeronautica.router, prefix="/api/v1/aeronautica", tags=["aeronautica"])

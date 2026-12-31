@@ -45,10 +45,6 @@ dist/
 .DS_Store
 Thumbs.db
 
-# Pressure-map pipeline (scripts/isobaras): generated files and downloaded fields
-scripts/isobaras/out/
-scripts/isobaras/data/
-
 # End-to-end test output
 .e2e/results/
 .e2e/cache/

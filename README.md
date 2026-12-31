@@ -13,8 +13,8 @@ SkyPulse traduce datos del clima y de fenómenos naturales de Argentina en una r
 | Pronóstico | Condiciones actuales, detalle por hora y 7 días |
 | Decisiones diarias | Tender la ropa, lavar el auto, hacer deporte, cota de nieve |
 | Riesgos | Terremotos, volcanes, incendios, niebla, avisos oficiales del SMN |
-| Aeronáutica | METAR y TAF explicados, altitud de densidad, cizalladura |
-| Mapas | Mapa de presión (isobaras) y radar |
+| Aeronáutica | METAR y TAF explicados |
+| Radar y satélite | Cómo leer las imágenes |
 | Alertas | Notificaciones push de tormentas por ciudad |
 | Para aprender | Guías de nubes, lluvias y desastres naturales |
 
@@ -26,13 +26,10 @@ flowchart LR
     F --> B["API<br/>FastAPI · Render"]
     B --> S["Fuentes externas<br/>Open-Meteo · SMN · AWC · USGS · ..."]
     B <--> R[("Upstash Redis")]
-    G["GitHub Actions"] -->|"isobaras"| P["GitHub Pages"]
-    P --> F
 ```
 
 - El **backend** consulta las fuentes, las guarda en caché y devuelve la información ya interpretada.
 - Si una fuente falla, sirve la última copia disponible y la marca como desactualizada. Si no tiene datos, responde con un error: nunca inventa un pronóstico.
-- El **mapa de presión** se genera aparte, con un workflow de GitHub Actions que publica en GitHub Pages.
 
 ## Tecnologías
 
@@ -40,7 +37,7 @@ flowchart LR
 |---|---|
 | Frontend | React 19, TypeScript, Vite, TanStack Query, Tailwind CSS, Leaflet |
 | Backend | Python 3.12, FastAPI, Pydantic, httpx |
-| Infraestructura | Vercel, Render, Upstash (Redis y QStash), GitHub Actions y Pages |
+| Infraestructura | Vercel, Render, Upstash (Redis y QStash) |
 
 ## Correr en local
 
@@ -94,8 +91,6 @@ pnpm build
 apps/
   backend/     API FastAPI (routers, services, schemas, core) y sus pruebas
   frontend/    Aplicación React (pages, components, hooks, lib) y sus pruebas
-scripts/
-  isobaras/    Genera los datos del mapa de presión
 docs/adr/      Decisiones de arquitectura
 ```
 
@@ -106,7 +101,6 @@ docs/adr/      Decisiones de arquitectura
 | [Open-Meteo](https://open-meteo.com/) | Pronóstico (modelos GFS y ECMWF) |
 | [Servicio Meteorológico Nacional](https://www.smn.gob.ar/) | Avisos oficiales |
 | [Aviation Weather Center (NOAA)](https://aviationweather.gov/) y [CheckWX](https://www.checkwx.com/) | METAR y TAF |
-| [NOAA GFS](https://www.ncei.noaa.gov/products/weather-climate-models/global-forecast) | Mapa de presión |
 | [USGS](https://earthquake.usgs.gov/) y [EMSC](https://www.seismicportal.eu/) | Sismos |
 | [OAVV (SEGEMAR)](https://oavv.segemar.gob.ar/) | Actividad volcánica |
 

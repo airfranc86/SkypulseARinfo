@@ -6,13 +6,13 @@
  *
  * Two looks:
  * - `legacy` (the 8 top-row tools): the colors and presence they had before, kept as approved.
- * - `layer` (the 9 bottom-row tools): "Estratos", approved by the user on 2026-10-06. The color says at
+ * - `layer` (the 6 bottom-row tools): "Estratos", approved by the user on 2026-10-06. The color says at
  *   what height the phenomenon lives, and a four-step staircase marks the same layer without color.
  *   No violet, lilac, magenta or pink; red and amber stay for severity only.
  */
 import {
-  Activity, Car, Cloud, CloudRain, CloudSun, Eye, Gauge, Mountain, MountainSnow, Radar, Radio,
-  Map as MapIcon, Shirt, TreePine, TriangleAlert, Waves, WindArrowDown, type LucideIcon,
+  Activity, Car, Cloud, CloudRain, CloudSun, Eye, Mountain, MountainSnow, Radar, Radio,
+  Shirt, TreePine, TriangleAlert, Waves, type LucideIcon,
 } from 'lucide-react'
 import type { PillColors, PillLook } from './navContrast.ts'
 
@@ -144,10 +144,6 @@ const SKY_TOOLS: readonly Tool[] = [
     id: 'fog', path: '/niebla', label: 'Niebla', title: 'Niebla y visibilidad',
     description: 'Visibilidad actual y pronóstico de niebla hora a hora.', Icon: Eye, family: 'sky',
   }, 'ground'),
-  onLayer({
-    id: 'pressure-map', path: '/mapa', label: 'Mapa de presión', title: 'Mapa de presión',
-    description: 'Dónde están las altas y las bajas, y hacia dónde se mueven, hasta 5 días adelante.', Icon: MapIcon, family: 'sky',
-  }, 'clouds'),
 ]
 
 /**
@@ -159,14 +155,6 @@ export const AERONAUTICS_TOOLS: readonly Tool[] = [
   onLayer({
     id: 'metar', path: '/metar', label: 'METAR', title: 'METAR & TAF',
     description: 'Reporte meteorológico real de cualquier aeródromo del mundo.', Icon: Radio, family: 'aeronautics',
-  }, 'low'),
-  onLayer({
-    id: 'density-altitude', path: '/altitud-de-densidad', label: 'Altitud de densidad', title: 'Altitud de densidad',
-    description: 'Qué le hace el aire de hoy a tu velamen y a la aeronave de salto.', Icon: Gauge, family: 'aeronautics',
-  }, 'low'),
-  onLayer({
-    id: 'wind-shear', path: '/cizalladura', label: 'Cizalladura / LLWS', title: 'Cizalladura del viento',
-    description: 'Qué tan brusco cambia el viento entre el suelo y 1.000 ft, antes de aterrizar.', Icon: WindArrowDown, family: 'aeronautics',
   }, 'low'),
 ]
 
@@ -188,7 +176,7 @@ export type NavRowId = 'tools' | 'catalog'
 /** Menu rows by tool id: the 8 legacy tools on top, the "Estratos" tools (layer look) below. */
 const NAV_ROWS: Record<NavRowId, readonly string[]> = {
   tools: ['forecast', 'sport', 'laundry', 'carwash', 'earthquakes', 'snow-line', 'volcanoes', 'fires'],
-  catalog: ['clouds', ...AERONAUTICS_TOOLS.map((tool) => tool.id), 'disasters', 'rain', 'radar', 'fog', 'pressure-map'],
+  catalog: ['clouds', ...AERONAUTICS_TOOLS.map((tool) => tool.id), 'disasters', 'rain', 'radar', 'fog'],
 }
 
 function toolById(id: string): Tool {

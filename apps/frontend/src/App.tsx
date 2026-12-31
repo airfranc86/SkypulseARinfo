@@ -47,7 +47,6 @@ const Terremotos  = lazy(() => import('@/pages/Terremotos').then(m => ({ default
 const LavarCoche  = lazy(() => import('@/pages/LavarCoche').then(m => ({ default: m.LavarCoche })))
 const Lluvias     = lazy(() => import('@/pages/Lluvias').then(m => ({ default: m.Lluvias })))
 const Radar       = lazy(() => import('@/pages/Radar').then(m => ({ default: m.Radar })))
-const MapaPresion = lazy(() => import('@/pages/MapaPresion').then(m => ({ default: m.MapaPresion })))
 const Desastres   = lazy(() => import('@/pages/Desastres').then(m => ({ default: m.Desastres })))
 const Nubes       = lazy(() => import('@/pages/Nubes').then(m => ({ default: m.Nubes })))
 const Metar       = lazy(() => import('@/pages/Metar').then(m => ({ default: m.Metar })))
@@ -55,8 +54,6 @@ const Volcanes    = lazy(() => import('@/pages/Volcanes').then(m => ({ default: 
 const Incendios   = lazy(() => import('@/pages/Incendios').then(m => ({ default: m.Incendios })))
 const Niebla        = lazy(() => import('@/pages/Niebla').then(m => ({ default: m.Niebla })))
 const HacerDeporte  = lazy(() => import('@/pages/HacerDeporte').then(m => ({ default: m.HacerDeporte })))
-const AltitudDensidad = lazy(() => import('@/pages/AltitudDensidad').then(m => ({ default: m.AltitudDensidad })))
-const Cizalladura = lazy(() => import('@/pages/Cizalladura').then(m => ({ default: m.Cizalladura })))
 const Alertas       = lazy(() => import('@/pages/Alertas').then(m => ({ default: m.Alertas })))
 const Privacidad    = lazy(() => import('@/pages/Privacidad').then(m => ({ default: m.Privacidad })))
 const DatosFuentes  = lazy(() => import('@/pages/DatosFuentes').then(m => ({ default: m.DatosFuentes })))
@@ -326,13 +323,10 @@ function AppRoutes({ location, isFallback }: Pick<LocationState, 'location' | 'i
             <Route path="/lavar-coche" element={<Navigate to="/lavar-auto" replace />} />
             <Route path="/lluvias" element={<Lluvias />} />
             <Route path="/radar" element={<Radar />} />
-            <Route path="/mapa" element={<MapaPresion location={location} />} />
             <Route path="/desastres" element={<Desastres />} />
             <Route path="/nubes" element={<Nubes />} />
             <Route path="/metar" element={<Metar />} />
             <Route path="/niebla" element={<Niebla location={location} />} />
-            <Route path="/altitud-de-densidad" element={<AltitudDensidad />} />
-            <Route path="/cizalladura" element={<Cizalladura location={location} />} />
             <Route path="/alertas" element={<Alertas location={location} config={CONFIG_ALERTAS} />} />
             <Route path="/privacidad" element={<Privacidad />} />
             <Route path={DATA_PAGE_PATH} element={<DatosFuentes />} />

@@ -7,7 +7,7 @@
  * Módulo puro (sin React ni `import.meta.env`) para poder probarlo con `node --test`.
  */
 import { AR_CITIES, type City } from '../cities-ar.ts'
-import type { LocationSource } from '../windShearPrefill.ts'
+import type { LocationSource } from '../locationSource.ts'
 
 export interface ZonaAlerta {
   slug: string

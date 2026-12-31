@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
 import type { City } from '@/lib/cities-ar'
 import { AR_CITIES } from '@/lib/cities-ar'
-import { parseLocationSource, type LocationSource } from '@/lib/windShearPrefill'
+import { parseLocationSource, type LocationSource } from '@/lib/locationSource'
 import { isFallbackLocation, locationAfterGeoFailure } from '@/lib/landingNow'
 
 /** Returns the name of the nearest city within ~80 km, or 'Mi ubicación'. */
