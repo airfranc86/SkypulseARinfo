@@ -2,3 +2,6 @@ name = "skypulsearinfo"
 main = "src/worker.js"
 compatibility_date = "2026-12-28"
 workers_dev = true
+
+# Lo exige el build de ramas (`wrangler preview`) de Workers Builds.
+[previews]
