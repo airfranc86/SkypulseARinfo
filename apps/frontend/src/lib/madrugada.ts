@@ -14,9 +14,17 @@ const STORM_WMO_CODES: readonly number[] = [95, 96, 99]
 
 type StormSlot = Pick<HourlyEntry, 'hour_label' | 'weather_code' | 'convective_risk'>
 
-/** Si alguna franja que no es de madrugada trae tormenta o riesgo convectivo alto. */
-export function stormOutsideMadrugada(slots: readonly StormSlot[] | undefined): boolean {
-  return (slots ?? []).some(
+/** Cuatro franjas de 3 h: las 12 h que mira el puntaje de deporte (`_SPORT_OUTLOOK_HOURS` del backend). */
+const STORM_SLOTS = 4
+
+/**
+ * Si viene una tormenta (o riesgo convectivo alto) en las próximas 12 h, sin contar la madrugada.
+ * `slots` arranca en la franja en curso. Con `fromHour` (consulta de madrugada) las 12 h corren desde esa hora.
+ */
+export function stormAhead(slots: readonly StormSlot[] | undefined, fromHour?: string | null): boolean {
+  const all = slots ?? []
+  const start = fromHour ? all.findIndex(s => s.hour_label === fromHour) + 1 : 0
+  return all.slice(start, start + STORM_SLOTS).some(
     s =>
       !MADRUGADA_SLOTS.includes(s.hour_label) &&
       ((s.weather_code !== null && STORM_WMO_CODES.includes(s.weather_code)) ||
