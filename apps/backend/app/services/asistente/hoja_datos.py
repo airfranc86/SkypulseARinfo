@@ -289,6 +289,7 @@ def _herramienta(f: Fuentes, clave: str) -> dict[str, Any] | None:
         "titulo": _limpiar(r.headline, 80),
         "motivo": _limpiar(r.reason, 160),
         "mejor_franja": _limpiar(r.best_window, 30) if r.best_window else None,
+        "vale_para_las": r.from_hour,  # de madrugada la respuesta es para la mañana, no para ahora
     })
 
 

@@ -117,6 +117,8 @@ export interface ToolResult {
   headline: string
   reason: string
   best_window: string | null
+  /** "06:00" si se consultó de madrugada: el resultado es para esa hora, no para ahora. */
+  from_hour?: string | null
   hourly: HourlyScore[]
   temp: number | null
   humidity: number | null

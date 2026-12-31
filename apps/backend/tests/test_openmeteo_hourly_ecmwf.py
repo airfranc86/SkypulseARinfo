@@ -618,7 +618,7 @@ class TestToolsShareTheDashboardRain:
         entries = dashboard.json()["hourly"]["entries"]
         noon = next(e for e in entries if e["hour_label"] == "12:00")
         assert noon["precip_mm"] == pytest.approx(6.0)                          # 3 h x 2.0 mm of ECMWF
-        assert tool.json()["days"][0]["precip_mm"] == pytest.approx(48.0)       # 24 h x 2.0 mm of ECMWF
+        assert tool.json()["days"][0]["precip_mm"] == pytest.approx(34.0)       # 17 h (6 to 23 h, no early morning) x 2.0 mm
         assert dashboard.json()["forecast_7d"][0]["precip_sum"] == pytest.approx(48.0)   # the daily row too
 
     @pytest.mark.asyncio

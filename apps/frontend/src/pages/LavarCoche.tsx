@@ -8,6 +8,7 @@ import { FadeContent } from '@/components/animated/FadeContent'
 import { GlowCard } from '@/components/animated/GlowCard'
 import { QualityScaleBar } from '@/components/ui/QualityScaleBar'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { MadrugadaNote } from '@/components/ui/MadrugadaNote'
 import { ColdStartNotice, LoadError } from '@/components/ui/LoadError'
 import { isWaitingForColdStart } from '@/lib/loadError'
 
@@ -209,6 +210,7 @@ export function LavarCoche({ location }: Props) {
                 <DayRow key={day.date} day={day} />
               ))}
             </div>
+            <MadrugadaNote />
           </div>
         </FadeContent>
       )}

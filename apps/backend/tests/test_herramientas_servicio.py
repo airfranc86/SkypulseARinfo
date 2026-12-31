@@ -58,7 +58,7 @@ def test_tender_ropa_arma_el_resultado_completo_sin_red() -> None:
     assert isinstance(resultado, ToolResult)
     assert resultado.tool == "tender-ropa" and resultado.source == SOURCE_OPENMETEO_FORECAST
     assert 0 <= resultado.score <= 100 and resultado.label and resultado.reason
-    assert len(resultado.hourly) == 24  # franjas de 3 h: 72 h
+    assert len(resultado.hourly) == 18  # franjas de 3 h: 72 h sin las dos de cada madrugada
     assert sum(1 for h in resultado.hourly if h.is_best) == 1
     assert resultado.temp == 20.0 and resultado.humidity == 50.0  # las condiciones de ahora de la serie
 
@@ -79,7 +79,7 @@ def test_tender_ropa_con_lluvia_adelante_puntua_menos_que_con_cielo_limpio() -> 
 def test_hacer_deporte_arma_el_resultado_completo_sin_red() -> None:
     resultado = herramientas.hacer_deporte(_serie(), AHORA)
     assert resultado.tool == "hacer-deporte" and resultado.source == SOURCE_OPENMETEO_FORECAST
-    assert len(resultado.hourly) == 12  # franjas de 3 h: 36 h
+    assert len(resultado.hourly) == 10  # franjas de 3 h: 36 h sin las dos de la madrugada
     assert sum(1 for h in resultado.hourly if h.is_best) == 1
     assert resultado.best_window is None or resultado.best_window.startswith("A las ")
 
