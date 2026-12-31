@@ -30,3 +30,9 @@ test('el hook no pide la ubicación al montar: consulta el permiso y descarta un
   assert.match(hook, /mayRefreshGps\(/)
   assert.match(hook, /requestId\.current !== id/)
 })
+
+test('en la primera visita "Cambiar ciudad" se lee una sola vez: en el aviso, no también en la tarjeta', () => {
+  const tarjeta = readFileSync(new URL('../src/components/landing/NowCard.tsx', import.meta.url), 'utf8')
+  assert.match(tarjeta, /<CityButton label=\{location\?\.label \?\? null\} showAction=\{!notice\} \/>/)
+  assert.match(tarjeta, /\{showAction && CHANGE_CITY_LABEL\}/)
+})

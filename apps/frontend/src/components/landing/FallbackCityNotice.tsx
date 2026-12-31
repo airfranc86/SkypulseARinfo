@@ -9,7 +9,7 @@ interface Props {
 }
 
 const BUTTON =
-  'inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold hover:opacity-85 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--color-primary)]'
+  'inline-flex min-h-11 flex-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-sm font-semibold hover:opacity-85 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--color-primary)]'
 
 /**
  * "Estás viendo Buenos Aires" with the two ways out, shown only while the city is the default. The app does not ask for the

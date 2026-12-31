@@ -1,7 +1,8 @@
 # Auditoría UX/UI de SkyPulse AR
 
 - **Fecha:** 2026-12-31 (madrugada, hora argentina) · **Base:** `main` @ `9a38d71`
-- **Alcance:** producción (`https://skypulse-ar.vercel.app`), 21 pantallas y la 404, en celular (375×812) y escritorio (1280×800). Solo lectura: no se tocó código de la app.
+- **Alcance:** producción (`https://skypulse-ar.vercel.app`), 21 pantallas y la 404, en celular (375×812) y escritorio (1280×800). Se midió sin tocar el código de la app.
+- **Estado al cierre del paso 2 (31/12/2026):** 12 de 25 hallazgos resueltos en el código; los 13 restantes son del paso 3. Se publican al fusionar el PR.
 - **Público prioritario:** persona común, en el celular y apurada (decisión del dueño del producto).
 - **Qué no repite:** lo funcional que ya cubrió [`AUDITORIA-E2E.md`](AUDITORIA-E2E.md) el 18/12/2026.
 
@@ -18,20 +19,20 @@ La base técnica es sólida: 22 rutas sin errores de consola, sin pedidos fallid
 
 ## Hallazgos
 
-El paso indica cuándo se corrige: **2** = corregir errores, **3** = pulir y reordenar. **A decidir** = toca cálculos del backend, que quedaron fuera del alcance acordado.
+El paso indica cuándo se corrige: **2** = corregir errores, **3** = pulir y reordenar. Los cálculos (U02, U05 y U06) se sumaron al paso 2 con la autorización del dueño. Cada hallazgo describe lo que se midió **antes** de corregir.
 
 | # | Gravedad | Hallazgo | Paso | Estado |
 |---|---|---|---|---|
-| U01 | Crítica | Terremotos destaca un M 3.0 y esconde un M 6.0 | 2 | Abierto |
-| U02 | Crítica | Hacer deporte da "Bueno" con 42 °C y no puntúa el UV | A decidir | Abierto |
-| U03 | Mayor | El GPS reemplaza la ciudad elegida | 2 | Abierto |
-| U04 | Mayor | El aviso de ubicación denegada reaparece en cada carga | 2 | Abierto |
-| U05 | Mayor | Dos pantallas dan máximas y vientos distintos para el mismo día | A decidir | Abierto |
-| U06 | Mayor | "Buenas condiciones para tender" con 40 % de lluvia | A decidir | Abierto |
-| U07 | Mayor | Desastres tiene afirmaciones dudosas y una instrucción incoherente | 2 | Abierto |
-| U08 | Mayor | "Radar" no muestra un radar ni enlaza a uno | 2 | Abierto |
-| U09 | Mayor | La guía infrarroja contradice la imagen que muestra | 2 | Abierto |
-| U10 | Mayor | Las coordenadas de los volcanes están mal escritas | 2 | Abierto |
+| U01 | Crítica | Terremotos destaca un M 3.0 y esconde un M 6.0 | 2 | Resuelto |
+| U02 | Crítica | Hacer deporte da "Bueno" con 42 °C y no puntúa el UV | 2 | Resuelto |
+| U03 | Mayor | El GPS reemplaza la ciudad elegida | 2 | Resuelto |
+| U04 | Mayor | El aviso de ubicación denegada reaparece en cada carga | 2 | Resuelto |
+| U05 | Mayor | Dos pantallas dan máximas y vientos distintos para el mismo día | 2 | Resuelto |
+| U06 | Mayor | "Buenas condiciones para tender" con 40 % de lluvia | 2 | Resuelto |
+| U07 | Mayor | Desastres tiene afirmaciones dudosas y una instrucción incoherente | 2 | Resuelto |
+| U08 | Mayor | "Radar" no muestra un radar ni enlaza a uno | 2 | Resuelto |
+| U09 | Mayor | La guía infrarroja contradice la imagen que muestra | 2 | Resuelto |
+| U10 | Mayor | Las coordenadas de los volcanes están mal escritas | 2 | Resuelto |
 | U11 | Mayor | Texto demasiado chico en pantallas de riesgo | 3 | Abierto |
 | U12 | Mayor | Inicio repite tres herramientas | 3 | Abierto |
 | U13 | Mayor | Avisos explica todo antes de dejar elegir la ciudad | 3 | Abierto |
@@ -42,10 +43,10 @@ El paso indica cuándo se corrige: **2** = corregir errores, **3** = pulir y reo
 | U18 | Accesibilidad | Controles más chicos que 24×24 px | 3 | Abierto |
 | U19 | Accesibilidad | Volcanes saltea un nivel de encabezado | 3 | Abierto |
 | U20 | Nota | El buscador se lee "Buscar c" | 3 | Abierto |
-| U21 | Nota | Inicio promete 7 fenómenos y hay 10 | 2 | Abierto |
+| U21 | Nota | Inicio promete 7 fenómenos y hay 10 | 2 | Resuelto |
 | U22 | Nota | La 404 mezcla "vos" y "tú" | 3 | Abierto |
 | U23 | Nota | Jerga interna y anglicismos a la vista | 3 | Abierto |
-| U24 | Nota | Privacidad no nombra todas las fuentes | 2 | Abierto |
+| U24 | Nota | Privacidad no nombra todas las fuentes | 2 | Resuelto |
 | U25 | Nota | Las 22 rutas comparten la misma descripción | 3 | Abierto |
 
 ---
@@ -82,6 +83,8 @@ En producción, 31/12: 12:00 → 100 · 15:00 → 100 (pleno verano)
 El título "Excelentes condiciones…" lo devuelve la API, pero la pantalla no lo muestra. El caso de 40 °C sale de ejecutar la función y leer la pantalla; no se observó en vivo. Tampoco se pudo medir el UV del mediodía, porque la auditoría fue de noche.
 
 **Arreglo propuesto:** bajar el puntaje por tramos de calor, poner un tope con riesgo de golpe de calor y sumar el UV hora por hora. Los umbrales tienen que salir de una fuente oficial.
+
+**Resuelto:** 32 °C o más de sensación térmica, sensación bajo cero o UV de 8 o más limitan el puntaje a 49; desde 39 °C, a 20, con el título "Calor peligroso — no hagas deporte ahora". Umbrales: índice de calor del NWS y UV "muy alto" de la OMS.
 
 ### U03 · Mayor · toda la app
 
@@ -124,6 +127,8 @@ Lo que se ve coincide con la API, así que el origen es el backend. En la máxim
 
 **Arreglo propuesto:** una sola máxima para toda la app. En el viento alcanza con aclararlo: "7 km/h promedio".
 
+**Resuelto:** ropa, auto y Mora usan la misma máxima que Previsión. En ropa el viento dice "promedio" y en auto "hasta".
+
 ### U06 · Mayor · `/tender-ropa`
 
 **Recomienda tender en días con 39 % y 40 % de probabilidad de lluvia, sin advertirlo.**
@@ -136,6 +141,8 @@ Regla actual: la probabilidad solo pesa desde 70 %
 ```
 
 **Arreglo propuesto:** cambiar el texto cuando hay lluvia posible ("Se puede, pero puede llover"). Es un cambio de texto; la fórmula puede quedar igual.
+
+**Resuelto:** desde 30 % dice "Se puede tender, pero puede llover"; desde 70 %, "Lluvia probable — mejor otro día". Los dos casos bajan el puntaje.
 
 ### U07 · Mayor · `/desastres`
 
@@ -286,19 +293,23 @@ El "?" figura como resuelto en H2 de la auditoría anterior, a 24×24 px. No se 
 | U24 | Privacidad nombra SMN, USGS, EMSC y Open-Meteo; `/datos` suma NOAA, CheckWX y OAVV-SEGEMAR | Completar la lista |
 | U25 | La misma `meta description` en las 22 rutas y ninguna URL canónica | Una descripción por ruta |
 
-## Decisión de alcance: herramientas a retirar
+## Decisión de alcance: herramientas retiradas
 
-Pedido por el dueño del producto el 31/12/2026: sacar lo que solo serviría, a futuro, para una escuela de aviación. **No se borró nada: falta su confirmación.**
+Pedido por el dueño del producto y **confirmado el 31/12/2026**: sacar lo que solo serviría, a futuro, para una escuela de aviación.
 
-| Herramienta | Decisión | Qué arrastra |
+| Herramienta | Decisión | Qué salió |
 |---|---|---|
-| Mapa de presión (isobaras), `/mapa` | Eliminar, a confirmar | Pantalla, `scripts/isobaras/`, menciones en Mora, y el workflow `isobaras.yml`, que corre cada 20 minutos y publica en GitHub Pages |
-| Cizalladura, `/cizalladura` | Eliminar, a confirmar | Pantalla, cálculo del backend y sus tests. `useLocation.ts` y Avisos importan funciones de `windShearPrefill.ts`: hay que moverlas antes de borrar |
-| Altitud de densidad, `/altitud-de-densidad` | Sin definir | Comparte componentes y router del backend con Cizalladura |
+| Mapa de presión (isobaras), `/mapa` | Eliminada | Pantalla, `scripts/isobaras/` y el workflow `isobaras.yml`, que corría cada 20 minutos |
+| Cizalladura, `/cizalladura` | Eliminada | Pantalla, cálculo del backend y sus tests |
+| Altitud de densidad, `/altitud-de-densidad` | Eliminada | Pantalla, cálculo del backend y sus tests |
+
+METAR se queda. Las direcciones viejas muestran la página 404. Mora sigue explicando qué es una isobara, porque es un término general.
 
 **Cómo recuperarlas:** todo el código está en el commit `9a38d71` de `main`. Si aparece la escuela de aviación, se restaura desde ahí.
 
-Si se eliminan, dejan de aplicar la fila de Cizalladura en U15, el enlace "Leaflet" del mapa en U16 y "Wing loading" en U23 (este último, solo si sale Altitud de densidad).
+**Queda a mano:** la última copia del mapa sigue publicada en GitHub Pages hasta que se apague desde la configuración del repositorio.
+
+Dejan de aplicar la fila de Cizalladura en U15, el enlace "Leaflet" del mapa en U16 y "Wing loading" en U23.
 
 ## Lo que funciona y no hay que tocar
 
@@ -310,18 +321,10 @@ Si se eliminan, dejan de aplicar la fila de Cizalladura en U15, el enlace "Leafl
 - **Identidad:** azul noche, dorado y Playfair Display se reconocen y son coherentes en las pantallas principales.
 - **La tarjeta del M 6.0** ya usa fondo rojo y brillo. El problema es su lugar, no su estilo.
 
-## Por dónde empezar
+## Qué sigue
 
-Orden por impacto dividido por esfuerzo; es un criterio propio.
-
-1. **U01, U03 y U04:** sismos y ubicación. Decisiones ya tomadas.
-2. **U10, U21, U07, U09 y U24:** correcciones de texto o de una línea.
-3. **U08:** salida a un radar real.
-4. **U02, U05 y U06:** requieren decidir si se tocan los cálculos.
-5. **Prueba con 5 personas.**
-6. **U11 a U20, U22, U23 y U25:** pulido, y reordenar Terremotos, Inicio y Avisos.
-
-La auditoría confirma esas tres pantallas como las únicas a reordenar.
+1. **Prueba con 5 personas**, con [`GUION-PRUEBA-5-PERSONAS.md`](GUION-PRUEBA-5-PERSONAS.md).
+2. **Paso 3:** U11 a U20, U22, U23 y U25, y reordenar Terremotos, Inicio y Avisos según lo que muestre la prueba.
 
 ## Cómo se midió
 

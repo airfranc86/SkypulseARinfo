@@ -70,7 +70,7 @@ export function NowCard({ location, isFallback, onDetectLocation, geoLoading }: 
         style={{ background: 'var(--color-card)', border: '1px solid rgba(200,168,75,0.18)' }}
         aria-busy={state === 'loading' || state === 'waking' || state === 'retrying'}
       >
-        <CityButton label={location?.label ?? null} />
+        <CityButton label={location?.label ?? null} showAction={!notice} />
         <div className="mt-3 flex flex-1 flex-col">
           {state === 'data' ? (
             data && <NowData data={data} />
@@ -84,8 +84,8 @@ export function NowCard({ location, isFallback, onDetectLocation, geoLoading }: 
   )
 }
 
-/** City name as a control: it opens the header search ("ciudad editable"). */
-function CityButton({ label }: { label: string | null }) {
+/** City name as a control: it opens the header search. `showAction` is off when the notice above already offers it. */
+function CityButton({ label, showAction }: { label: string | null; showAction: boolean }) {
   if (!label) {
     return (
       <div className="h-11 flex items-center">
@@ -104,7 +104,7 @@ function CityButton({ label }: { label: string | null }) {
       <span className="truncate text-base font-medium" style={{ color: 'var(--color-foreground)' }}>{label}</span>
       <span className="inline-flex shrink-0 items-center gap-1 text-sm underline underline-offset-4" style={{ color: 'var(--color-primary)' }}>
         <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
-        {CHANGE_CITY_LABEL}
+        {showAction && CHANGE_CITY_LABEL}
       </span>
     </button>
   )
