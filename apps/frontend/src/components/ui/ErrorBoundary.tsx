@@ -35,7 +35,7 @@ export class ErrorBoundary extends Component<Props, State> {
             type="button"
             onClick={this.handleRetry}
             className="text-xs font-medium rounded-full px-3 min-h-[32px] transition-opacity hover:opacity-80"
-            style={{ background: 'rgba(224,85,69,0.1)', color: '#e05545', border: '1px solid rgba(224,85,69,0.3)' }}
+            style={{ background: 'rgba(224,85,69,0.1)', color: '#f06b5a', border: '1px solid rgba(224,85,69,0.3)' }}
           >
             Reintentar
           </button>

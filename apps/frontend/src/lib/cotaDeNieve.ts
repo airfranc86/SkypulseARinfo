@@ -160,5 +160,5 @@ export function precisionLabel(
   const { spread } = methodsRange(alcaide, gradiente, m850)
   if (spread < PRECISION_THRESHOLDS.high) return { spread, label: 'Alta precisión', color: '#3ecf7a' }
   if (spread < PRECISION_THRESHOLDS.medium) return { spread, label: 'Precisión media', color: '#f0a030' }
-  return { spread, label: 'Estimación variable', color: '#e05545' }
+  return { spread, label: 'Estimación variable', color: '#f06b5a' }
 }

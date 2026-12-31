@@ -187,7 +187,7 @@ function FlightCatBadge({ cat }: { cat: string }) {
   const s = FLIGHT_CATEGORY_STYLES[cat] ?? FLIGHT_CATEGORY_STYLES.UNKNOWN
   return (
     <span
-      className="px-3 py-1.5 rounded text-[.75rem] font-medium tracking-wide"
+      className="px-3 py-1.5 rounded text-xs font-medium tracking-wide"
       style={{ color: s.color, background: s.bg, border: `1px solid ${s.border}` }}
     >
       {cat}
@@ -204,7 +204,7 @@ type Token = { text: string; color?: string }
 function MetarRaw({ tokens, size = 'base' }: { tokens: Token[]; size?: 'base' | 'sm' }) {
   return (
     <div
-      className={`rounded-md px-5 py-4 overflow-x-auto whitespace-pre-wrap break-all leading-[1.8] ${size === 'sm' ? 'text-[.78rem]' : 'text-[.82rem]'}`}
+      className={`rounded-md px-5 py-4 overflow-x-auto whitespace-pre-wrap break-all leading-[1.8] ${size === 'sm' ? 'text-xs' : 'text-sm'}`}
       style={{
         fontFamily: '"JetBrains Mono", "Fira Code", monospace',
         color: '#c8e6ff',
@@ -256,13 +256,13 @@ function FieldCard({
       onMouseEnter={e => { (e.currentTarget as HTMLElement).style.borderColor = 'rgba(42,74,112,.8)' }}
       onMouseLeave={e => { (e.currentTarget as HTMLElement).style.borderColor = 'var(--color-border)' }}
     >
-      <div className="text-[.63rem] font-medium tracking-widest uppercase mb-1" style={{ color }}>
+      <div className="text-xs font-medium tracking-widest uppercase mb-1" style={{ color }}>
         {label}
       </div>
-      <div className="text-[.85rem] mb-1.5" style={{ fontFamily: 'monospace', color }}>
+      <div className="text-sm mb-1.5" style={{ fontFamily: 'monospace', color }}>
         {value}
       </div>
-      <p className="text-[.78rem] leading-[1.65]" style={{ color: 'var(--color-muted-foreground)' }}>
+      <p className="text-xs leading-[1.65]" style={{ color: 'var(--color-muted-foreground)' }}>
         {note}
       </p>
     </div>
@@ -301,7 +301,7 @@ function MetarResult({ metar, taf, tafMessage }: { metar: MetarData; taf: TafDec
           >
             {metar.icao}
           </div>
-          <div className="text-[.75rem] mt-0.5" style={{ color: 'var(--color-muted-foreground)' }}>
+          <div className="text-xs mt-0.5" style={{ color: 'var(--color-muted-foreground)' }}>
             {metar.station?.name}
           </div>
         </div>
@@ -327,7 +327,7 @@ function MetarResult({ metar, taf, tafMessage }: { metar: MetarData; taf: TafDec
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75" style={{ background: color }} />
               <span className="relative inline-flex size-2 rounded-full" style={{ background: color }} />
             </span>
-            <span className="text-[.8rem] font-medium" style={{ color: colorSoft }}>
+            <span className="text-sm font-medium" style={{ color: colorSoft }}>
               {msg}
             </span>
           </div>
@@ -336,11 +336,11 @@ function MetarResult({ metar, taf, tafMessage }: { metar: MetarData; taf: TafDec
 
       {/* Raw */}
       <div>
-        <p className="text-[.67rem] font-medium tracking-widest uppercase mb-1.5" style={{ color: 'var(--color-muted-foreground)', opacity: 0.75 }}>
+        <p className="text-xs font-medium tracking-widest uppercase mb-1.5" style={{ color: 'var(--color-muted-foreground)' }}>
           Reporte raw
         </p>
         <div
-          className="rounded-md px-5 py-4 overflow-x-auto text-[.82rem] leading-[1.8]"
+          className="rounded-md px-5 py-4 overflow-x-auto text-sm leading-[1.8]"
           style={{ fontFamily: 'monospace', color: '#c8e6ff', background: '#020810', border: '1px solid var(--color-border)' }}
         >
           {metar.raw_text}
@@ -349,7 +349,7 @@ function MetarResult({ metar, taf, tafMessage }: { metar: MetarData; taf: TafDec
 
       {/* Fields */}
       <div>
-        <p className="text-[.67rem] font-medium tracking-widest uppercase mb-2" style={{ color: 'var(--color-muted-foreground)', opacity: 0.75 }}>
+        <p className="text-xs font-medium tracking-widest uppercase mb-2" style={{ color: 'var(--color-muted-foreground)' }}>
           Desglose
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -380,13 +380,13 @@ function MetarResult({ metar, taf, tafMessage }: { metar: MetarData; taf: TafDec
       {/* TAF */}
       {taf && <TafDecodedCard taf={taf} />}
       {!taf && tafMessage && (
-        <p className="text-[.72rem]" style={{ color: 'var(--color-muted-foreground)', opacity: 0.75 }}>
+        <p className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
           {tafMessage}
         </p>
       )}
 
       {reportedAt && (
-        <p className="text-right text-[.67rem]" style={{ color: 'var(--color-muted-foreground)', opacity: 0.75 }}>
+        <p className="text-right text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
           Reporte emitido: {reportedAt}
         </p>
       )}
@@ -479,7 +479,7 @@ function IcaoModal({
             <div id="metar-icao-modal-title" className="font-normal text-lg" style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-foreground)' }}>
               Códigos ICAO
             </div>
-            <div className="text-[.68rem] mt-0.5" style={{ color: 'var(--color-muted-foreground)' }}>
+            <div className="text-xs mt-0.5" style={{ color: 'var(--color-muted-foreground)' }}>
               Hacé clic en una ciudad para cargarla
             </div>
           </div>
@@ -501,7 +501,7 @@ function IcaoModal({
             onChange={e => setSearch(e.target.value)}
             placeholder="Buscar ciudad o código ICAO…"
             aria-label="Buscar ciudad o código ICAO"
-            className="w-full rounded px-3 py-2 text-[.82rem] outline-none transition-colors"
+            className="w-full rounded px-3 py-2 text-sm outline-none transition-colors"
             style={{
               background: '#060d1a',
               border: '1px solid var(--color-border)',
@@ -518,7 +518,7 @@ function IcaoModal({
             <button
               key={r.id}
               onClick={() => { setRegion(r.id); setSearch('') }}
-              className="min-h-[44px] inline-flex items-center justify-center text-[.68rem] font-medium px-3 py-1 rounded-full border cursor-pointer transition-all whitespace-nowrap"
+              className="min-h-[44px] inline-flex items-center justify-center text-xs font-medium px-3 py-1 rounded-full border cursor-pointer transition-all whitespace-nowrap"
               style={{
                 background: region === r.id ? '#c8a84b' : 'transparent',
                 color: region === r.id ? '#060d1a' : 'var(--color-muted-foreground)',
@@ -533,12 +533,12 @@ function IcaoModal({
         {/* List */}
         <div className="overflow-y-auto flex-1 px-2 pb-3">
           {filtered.length === 0 ? (
-            <p className="text-[.78rem] text-center py-8" style={{ color: 'var(--color-muted-foreground)' }}>Sin resultados</p>
+            <p className="text-xs text-center py-8" style={{ color: 'var(--color-muted-foreground)' }}>Sin resultados</p>
           ) : region === 'all' && !q ? (
             Object.entries(grouped).map(([country, airports]) => (
               <div key={country}>
                 <div
-                  className="text-[.6rem] font-medium tracking-[.15em] uppercase px-2 py-2"
+                  className="text-xs font-medium tracking-[.15em] uppercase px-2 py-2"
                   style={{ color: 'rgba(42,74,112,.9)' }}
                 >
                   {country}
@@ -565,15 +565,15 @@ function IcaoRow({ item, onSelect }: { item: IcaoEntry; onSelect: (code: string)
       onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = 'transparent' }}
     >
       <div className="flex items-center gap-3">
-        <span className="text-[.82rem] font-medium min-w-[52px]" style={{ fontFamily: 'monospace', color: '#c8a84b' }}>
+        <span className="text-sm font-medium min-w-[52px]" style={{ fontFamily: 'monospace', color: '#c8a84b' }}>
           {item.code}
         </span>
         <div>
-          <div className="text-[.8rem]" style={{ color: 'var(--color-foreground)' }}>{item.city}</div>
-          <div className="text-[.68rem]" style={{ color: 'var(--color-muted-foreground)' }}>{item.full}</div>
+          <div className="text-sm" style={{ color: 'var(--color-foreground)' }}>{item.city}</div>
+          <div className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>{item.full}</div>
         </div>
       </div>
-      <span className="text-[.68rem]" style={{ color: 'var(--color-muted-foreground)', opacity: 0.75 }}>{item.country}</span>
+      <span className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>{item.country}</span>
     </button>
   )
 }
@@ -670,7 +670,7 @@ function MetarWidget() {
         >
           Consultá el METAR de tu aeródromo
         </h2>
-        <p className="text-[.78rem] mb-5" style={{ color: 'var(--color-muted-foreground)' }}>
+        <p className="text-xs mb-5" style={{ color: 'var(--color-muted-foreground)' }}>
           Ingresá el código ICAO de 4 letras (ej. SAEZ, LEMD, KJFK, EGLL)
         </p>
 
@@ -683,7 +683,7 @@ function MetarWidget() {
             onChange={e => setIcao(e.target.value.toUpperCase())}
             onKeyDown={e => { if (e.key === 'Enter') doFetch(icao) }}
             aria-label="Código ICAO del aeródromo"
-            className="flex-1 min-w-[120px] rounded px-4 py-2.5 text-[1rem] tracking-[.25em] uppercase placeholder-slate-600 outline-none transition-all"
+            className="flex-1 min-w-[120px] rounded px-4 py-2.5 text-base tracking-[.25em] uppercase placeholder-slate-600 outline-none transition-all"
             style={{
               background: 'var(--color-background)',
               border: '1px solid var(--color-border)',
@@ -696,7 +696,7 @@ function MetarWidget() {
           <button
             ref={openModalBtnRef}
             onClick={() => setModalOpen(true)}
-            className="px-4 py-2.5 rounded text-[.78rem] transition-colors cursor-pointer"
+            className="px-4 py-2.5 rounded text-xs transition-colors cursor-pointer"
             style={{ border: '1px solid var(--color-border)', color: 'var(--color-muted-foreground)', background: 'transparent' }}
             onMouseEnter={e => { (e.currentTarget as HTMLElement).style.borderColor = 'rgba(200,168,75,.5)'; (e.currentTarget as HTMLElement).style.color = '#c8a84b' }}
             onMouseLeave={e => { (e.currentTarget as HTMLElement).style.borderColor = 'var(--color-border)'; (e.currentTarget as HTMLElement).style.color = 'var(--color-muted-foreground)' }}
@@ -706,7 +706,7 @@ function MetarWidget() {
           <button
             onClick={() => doFetch(icao)}
             disabled={loading}
-            className="px-6 py-2.5 rounded text-[.82rem] font-medium transition-colors cursor-pointer flex items-center gap-2 disabled:opacity-60"
+            className="px-6 py-2.5 rounded text-sm font-medium transition-colors cursor-pointer flex items-center gap-2 disabled:opacity-60"
             style={{ background: '#c8a84b', color: '#060d1a' }}
           >
             {loading ? (
@@ -721,7 +721,7 @@ function MetarWidget() {
           </button>
         </div>
 
-        <p className="mt-3 text-[.67rem]" style={{ color: 'var(--color-muted-foreground)', opacity: 0.75 }}>
+        <p className="mt-3 text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
           METAR provisto por{' '}
           <a href="https://www.checkwx.com" target="_blank" rel="noopener noreferrer" className="underline hover:opacity-100 transition-opacity">
             CheckWX
@@ -801,8 +801,8 @@ const EXAMPLES: Array<{ id: ExKey; label: string; tokens: Token[]; fields: Array
       { text: 'Q1024', color: C.qnh },
     ],
     fields: [
-      { label: 'Visibilidad', color: '#e05545', value: '0600',   note: 'Solo 600 metros. Condición de niebla (FG). Aproximación visual imposible.' },
-      { label: 'Nubes',       color: '#e05545', value: 'OVC002', note: 'Cielo cubierto (OVC) a 200 ft. Techo extremadamente bajo — mínimas CAT III.' },
+      { label: 'Visibilidad', color: '#f06b5a', value: '0600',   note: 'Solo 600 metros. Condición de niebla (FG). Aproximación visual imposible.' },
+      { label: 'Nubes',       color: '#f06b5a', value: 'OVC002', note: 'Cielo cubierto (OVC) a 200 ft. Techo extremadamente bajo — mínimas CAT III.' },
       { label: 'Temp/Rocío',  color: C.temp,   value: '09/09',  note: 'Temperatura igual al punto de rocío — saturación completa. Niebla garantizada.' },
       { label: 'Categoría',   color: '#cc66ff', value: 'LIFR',   note: 'Low IFR. Solo opera con sistemas de aterrizaje automático CAT IIIb.' },
     ],
@@ -821,10 +821,10 @@ const EXAMPLES: Array<{ id: ExKey; label: string; tokens: Token[]; fields: Array
       { text: 'A2965', color: C.qnh },
     ],
     fields: [
-      { label: 'Viento',    color: '#e05545', value: '23028G45KT',    note: '230° a 28 kt con ráfagas de 45 kt. Viento de tormenta — windshear probable.' },
-      { label: 'Fenómeno',  color: '#e05545', value: 'TSRA',           note: 'Thunderstorm with Rain — tormenta eléctrica con lluvia activa.' },
-      { label: 'Nubes',     color: '#e05545', value: 'BKN012CB',       note: 'Nubosidad rota a 1.200 ft con Cumulonimbus — máxima alerta operacional.' },
-      { label: 'Categoría', color: '#e05545', value: 'IFR',            note: 'Solo IFR. Muchos operadores aplican Hold o desvían a alternado con TS activa.' },
+      { label: 'Viento',    color: '#f06b5a', value: '23028G45KT',    note: '230° a 28 kt con ráfagas de 45 kt. Viento de tormenta — windshear probable.' },
+      { label: 'Fenómeno',  color: '#f06b5a', value: 'TSRA',           note: 'Thunderstorm with Rain — tormenta eléctrica con lluvia activa.' },
+      { label: 'Nubes',     color: '#f06b5a', value: 'BKN012CB',       note: 'Nubosidad rota a 1.200 ft con Cumulonimbus — máxima alerta operacional.' },
+      { label: 'Categoría', color: '#f06b5a', value: 'IFR',            note: 'Solo IFR. Muchos operadores aplican Hold o desvían a alternado con TS activa.' },
     ],
   },
 ]
@@ -841,7 +841,7 @@ function ExamplesSection() {
       >
         Ejemplos reales anotados
       </h2>
-      <p className="text-[.74rem] mb-6" style={{ color: 'var(--color-muted-foreground)' }}>
+      <p className="text-xs mb-6" style={{ color: 'var(--color-muted-foreground)' }}>
         Tres situaciones meteorológicas distintas — leelas campo por campo
       </p>
 
@@ -850,7 +850,7 @@ function ExamplesSection() {
           <button
             key={e.id}
             onClick={() => setActive(e.id)}
-            className="min-h-[44px] inline-flex items-center justify-center px-4 py-1.5 rounded-full text-[.72rem] transition-all cursor-pointer border"
+            className="min-h-[44px] inline-flex items-center justify-center px-4 py-1.5 rounded-full text-xs transition-all cursor-pointer border"
             style={{
               background: active === e.id ? '#c8a84b' : 'transparent',
               color: active === e.id ? '#060d1a' : 'var(--color-muted-foreground)',
@@ -880,9 +880,9 @@ function ExamplesSection() {
 // ---------------------------------------------------------------------------
 
 const GLOSARIO = [
-  { code: 'TS',       color: '#e05545', note: 'Thunderstorm — tormenta eléctrica' },
-  { code: 'TSRA',     color: '#e05545', note: 'Tormenta con lluvia' },
-  { code: 'GR',       color: '#e05545', note: 'Granizo' },
+  { code: 'TS',       color: '#f06b5a', note: 'Thunderstorm — tormenta eléctrica' },
+  { code: 'TSRA',     color: '#f06b5a', note: 'Tormenta con lluvia' },
+  { code: 'GR',       color: '#f06b5a', note: 'Granizo' },
   { code: 'FG',       color: '#5aaad8', icon: 'fog', note: 'Fog — niebla (<1000 m)' },
   { code: 'BR',       color: '#5aaad8', icon: 'mist', note: 'Mist — neblina (1000–5000 m)' },
   { code: 'RA',       color: '#5aaad8', note: 'Rain — lluvia' },
@@ -891,19 +891,19 @@ const GLOSARIO = [
   { code: 'HZ',       color: '#f0a030', icon: 'haze', note: 'Haze — calima / bruma seca' },
   { code: 'FU',       color: '#f0a030', icon: 'smoke', note: 'Smoke — humo' },
   { code: 'DU',       color: '#f0a030', icon: 'dust', note: 'Dust — polvo' },
-  { code: 'FC',       color: '#e05545', note: 'Funnel cloud — tornado / tromba' },
+  { code: 'FC',       color: '#f06b5a', note: 'Funnel cloud — tornado / tromba' },
   { code: 'FZ',       color: '#90aabb', note: 'Freezing — prefijo de engelamiento (FZRA, FZFG)' },
   { code: 'SKC / CLR',color: '#3ecf7a', note: 'Sky clear — cielo despejado' },
   { code: 'FEW',      color: '#3ecf7a', note: '1–2 octas de cobertura' },
   { code: 'SCT',      color: '#c8a84b', note: 'Scattered — 3–4 octas' },
   { code: 'BKN',      color: '#f0a030', note: 'Broken — 5–7 octas' },
-  { code: 'OVC',      color: '#e05545', note: 'Overcast — 8 octas (cubierto)' },
-  { code: 'VV',       color: '#e05545', note: 'Vertical visibility — sin techo definido' },
+  { code: 'OVC',      color: '#f06b5a', note: 'Overcast — 8 octas (cubierto)' },
+  { code: 'VV',       color: '#f06b5a', note: 'Vertical visibility — sin techo definido' },
   { code: '-RA / +RA',color: '#5aaad8', note: 'Light / heavy rain. − = leve, + = fuerte' },
   { code: 'CAVOK',    color: '#3ecf7a', note: 'Ceiling And Visibility OK — vis >10km, sin nubes <5000ft, sin fenómenos' },
   { code: 'NOSIG',    color: '#90aabb', note: 'No significant change expected — sin cambios en 2 horas' },
   { code: 'WS',       color: '#f0a030', note: 'Wind shear — cizalladura reportada en aproximación o despegue' },
-  { code: 'CB / TCU', color: '#e05545', note: 'Cumulonimbus / Towering Cumulus — siempre crítico' },
+  { code: 'CB / TCU', color: '#f06b5a', note: 'Cumulonimbus / Towering Cumulus — siempre crítico' },
   { code: 'TEMPO',    color: '#f0a030', note: TAF_GROUP_NOTES.TEMPO },
   { code: 'BECMG',    color: '#f0a030', note: TAF_GROUP_NOTES.BECMG },
   { code: 'FM',       color: '#f0a030', note: TAF_GROUP_NOTES.FM },
@@ -932,7 +932,7 @@ function GlosarioSection() {
           >
             Glosario de códigos frecuentes
           </h2>
-          <p className="text-[.74rem] mt-0.5" style={{ color: 'var(--color-muted-foreground)' }}>
+          <p className="text-xs mt-0.5" style={{ color: 'var(--color-muted-foreground)' }}>
             Fenómenos, coberturas y abreviaturas más comunes {open ? '▴' : '▾'}
           </p>
         </div>
@@ -949,12 +949,12 @@ function GlosarioSection() {
               onMouseLeave={e => { (e.currentTarget as HTMLElement).style.borderColor = 'var(--color-border)' }}
             >
               <div className="flex items-center justify-between gap-2 min-h-7 mb-1">
-                <span className="text-[.88rem]" style={{ fontFamily: 'monospace', color: g.color }}>
+                <span className="text-sm" style={{ fontFamily: 'monospace', color: g.color }}>
                   {g.code}
                 </span>
                 {g.icon && <WeatherIcon code={g.icon} size={28} />}
               </div>
-              <p className="text-[.72rem] leading-[1.55]" style={{ color: 'var(--color-muted-foreground)' }}>
+              <p className="text-xs leading-[1.55]" style={{ color: 'var(--color-muted-foreground)' }}>
                 {g.note}
               </p>
             </div>
@@ -989,7 +989,7 @@ export function Metar() {
           style={{ borderColor: 'var(--color-border)' }}
         >
           <p
-            className="inline-flex items-center gap-3 text-[.62rem] font-medium tracking-[.28em] uppercase mb-4"
+            className="inline-flex items-center gap-3 text-xs font-medium tracking-[.28em] uppercase mb-4"
             style={{ color: '#c8a84b' }}
           >
             <span className="block w-7 h-px" style={{ background: 'rgba(110,88,32,.6)' }} />
@@ -1003,7 +1003,7 @@ export function Metar() {
             METAR <em style={{ color: '#c8a84b' }}>&</em> TAF
           </h1>
           <p
-            className="mt-4 text-[.93rem] max-w-xl mx-auto leading-[1.8]"
+            className="mt-4 text-base max-w-xl mx-auto leading-[1.8]"
             style={{ color: 'var(--color-muted-foreground)' }}
           >
             El lenguaje cifrado del clima aeronáutico. Aprendé a leerlo campo por campo — y consultá el reporte real de cualquier aeródromo del mundo.
@@ -1027,8 +1027,8 @@ export function Metar() {
             >
               ¿Qué es un METAR?
             </h2>
-            <p className="text-[.74rem] mb-8" style={{ color: 'var(--color-muted-foreground)' }}>
-              Meteorological Aerodrome Report <span style={{ opacity: 0.6 }}>— en castellano, Informe Meteorológico de Aeródromo</span> — reporte rutinario de condiciones actuales
+            <p className="text-xs mb-8" style={{ color: 'var(--color-muted-foreground)' }}>
+              Meteorological Aerodrome Report <span>— en castellano, Informe Meteorológico de Aeródromo</span> — reporte rutinario de condiciones actuales
             </p>
 
             <MetarRaw size="sm" tokens={[
@@ -1042,7 +1042,7 @@ export function Metar() {
             ]} />
 
             {/* Color legend */}
-            <div className="flex flex-wrap gap-2 mt-4 text-[.68rem] font-medium">
+            <div className="flex flex-wrap gap-2 mt-4 text-xs font-medium">
               {[
                 { label: '🏛 Estación ICAO', color: C.station },
                 { label: '🕐 Fecha/Hora UTC', color: C.time },
@@ -1085,7 +1085,7 @@ export function Metar() {
             >
               Categorías de vuelo
             </h2>
-            <p className="text-[.74rem] mb-8" style={{ color: 'var(--color-muted-foreground)' }}>
+            <p className="text-xs mb-8" style={{ color: 'var(--color-muted-foreground)' }}>
               Determinadas por techo de nubes y visibilidad — definen qué tipo de vuelo es posible
             </p>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -1100,12 +1100,12 @@ export function Metar() {
                     <div className="text-2xl font-normal mb-1" style={{ fontFamily: 'var(--font-serif)', color: s.color }}>
                       {item.cat}
                     </div>
-                    <div className="text-[.65rem] font-medium tracking-widest uppercase mb-3" style={{ color: s.color, opacity: 0.7 }}>
+                    <div className="text-xs font-medium tracking-widest uppercase mb-3" style={{ color: s.color }}>
                       {item.sub}
                     </div>
-                    <div className="text-[.75rem] leading-[1.7]" style={{ color: s.color }}>
+                    <div className="text-xs leading-[1.7]" style={{ color: s.color }}>
                       {item.ceiling}<br />{item.vis}<br />
-                      <span style={{ opacity: 0.7 }}>{item.note}</span>
+                      <span>{item.note}</span>
                     </div>
                   </div>
                 )
@@ -1123,8 +1123,8 @@ export function Metar() {
             >
               ¿Qué es un TAF?
             </h2>
-            <p className="text-[.74rem] mb-8" style={{ color: 'var(--color-muted-foreground)' }}>
-              Terminal Aerodrome Forecast <span style={{ opacity: 0.6 }}>— en castellano, Pronóstico Terminal de Aeródromo</span> — pronóstico de hasta 30 horas para un aeródromo
+            <p className="text-xs mb-8" style={{ color: 'var(--color-muted-foreground)' }}>
+              Terminal Aerodrome Forecast <span>— en castellano, Pronóstico Terminal de Aeródromo</span> — pronóstico de hasta 30 horas para un aeródromo
             </p>
 
             <MetarRaw size="sm" tokens={[
@@ -1143,9 +1143,9 @@ export function Metar() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-6">
               <FieldCard label="Período de validez" color={C.time} value="0212/0318" note="Día 02 a las 12Z hasta día 03 a las 18Z. El TAF siempre indica desde/hasta en UTC." />
-              <FieldCard label="TEMPO" color="#e05545" value="TEMPO 0215/0220" note={TAF_GROUP_NOTES.TEMPO} />
+              <FieldCard label="TEMPO" color="#f06b5a" value="TEMPO 0215/0220" note={TAF_GROUP_NOTES.TEMPO} />
               <FieldCard label="BECMG" color={C.wind} value="BECMG 0300/0302" note={TAF_GROUP_NOTES.BECMG} />
-              <FieldCard label="CB en nubes" color="#e05545" value="BKN015CB" note="La sufija CB después de la altura indica Cumulonimbus — la alerta más crítica en cualquier METAR o TAF." />
+              <FieldCard label="CB en nubes" color="#f06b5a" value="BKN015CB" note="La sufija CB después de la altura indica Cumulonimbus — la alerta más crítica en cualquier METAR o TAF." />
             </div>
           </section>
 
@@ -1163,7 +1163,7 @@ export function Metar() {
 
         {/* Footer note */}
         <div
-          className="mt-16 pb-6 text-center text-[.67rem] leading-[2]"
+          className="mt-16 pb-6 text-center text-xs leading-[2]"
           style={{ color: 'var(--color-muted-foreground)', opacity: 0.75 }}
         >
           Información con fines educativos — consultar NOTAMs y documentación oficial OACI/ANAC para operaciones reales.

@@ -26,7 +26,7 @@ function AlertChip({ level }: { level: AlertLevel }) {
   const cfg = volcanLevelStyle(level)
   return (
     <span
-      className="inline-flex items-center gap-1.5 text-[.65rem] font-semibold px-2.5 py-1 rounded uppercase tracking-wide"
+      className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded uppercase tracking-wide"
       style={{ color: cfg.hex, background: cfg.bg, border: `1px solid ${cfg.border}` }}
     >
       <span className="size-1.5 rounded-full shrink-0" style={{ background: cfg.hex }} />
@@ -49,16 +49,16 @@ function VolcanCard({ volcan, featured = false }: { volcan: Volcan; featured?: b
     >
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="flex-1 min-w-0">
-          <h3
+          <h2
             className={`font-semibold leading-tight mb-0.5 ${featured ? 'text-xl' : 'text-base'}`}
             style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-foreground)' }}
           >
             {volcan.name}
-          </h3>
-          <p className="text-[.65rem] uppercase tracking-widest" style={{ color: 'var(--color-muted-foreground)' }}>
+          </h2>
+          <p className="text-xs uppercase tracking-widest" style={{ color: 'var(--color-muted-foreground)' }}>
             {volcan.province}
             {volcan.ranking != null && (
-              <span className="ml-2" style={{ color: '#c8a84b' }}>· Riesgo #{volcan.ranking}</span>
+              <span className="ml-2" style={{ color: '#c8a84b' }}>· {volcan.ranking}.º en el ranking de riesgo</span>
             )}
           </p>
         </div>
@@ -72,10 +72,10 @@ function VolcanCard({ volcan, featured = false }: { volcan: Volcan; featured?: b
       )}
 
       <div className="flex items-center justify-between mt-3">
-        <span className="text-[.6rem]" style={{ color: 'var(--color-muted-foreground)' }}>
+        <span className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
           {southWest(volcan.lat, volcan.lon)}
         </span>
-        <span className="text-[.6rem]" style={{ color: 'var(--color-info)' }}>Ver en SEGEMAR →</span>
+        <span className="text-xs" style={{ color: 'var(--color-info)' }}>Ver en SEGEMAR →</span>
       </div>
     </a>
   )
@@ -93,7 +93,7 @@ function VolcanCard({ volcan, featured = false }: { volcan: Volcan; featured?: b
 function ActiveAlertBanner({ volcanes }: { volcanes: Volcan[] }) {
   const active = activeVolcanAlerts(volcanes)
   const hasRojo = active.some(v => v.alert_level === 'rojo')
-  const color = hasRojo ? '#ff3333' : '#e05545'
+  const color = hasRojo ? '#ff6b6b' : '#f06b5a'
   const borderColor = hasRojo ? 'rgba(255,51,51,.40)' : 'rgba(224,85,69,.35)'
   const bgColor     = hasRojo ? 'rgba(255,51,51,.07)' : 'rgba(224,85,69,.06)'
 
@@ -102,7 +102,7 @@ function ActiveAlertBanner({ volcanes }: { volcanes: Volcan[] }) {
       className="rounded-xl px-5 py-4 mb-6"
       style={{ background: bgColor, border: `1px solid ${borderColor}` }}
     >
-      <p className="text-[.63rem] font-semibold uppercase tracking-widest mb-1" style={{ color }}>
+      <p className="text-xs font-semibold uppercase tracking-widest mb-1" style={{ color }}>
         🌋 Alerta volcánica activa
       </p>
       <p className="text-sm font-medium mb-1" style={{ color: 'var(--color-foreground)' }}>
@@ -184,7 +184,7 @@ export function Volcanes() {
       {/* Header */}
       <PageHeader
         titleNode={<MeltText text="Volcanes" fontSize="1.5rem" />}
-        icon={<Mountain size={32} style={{ color: '#e05545' }} />}
+        icon={<Mountain size={32} style={{ color: '#f06b5a' }} />}
         title="Volcanes"
         subtitle="10 volcanes de Argentina y la frontera · OAVV-SEGEMAR"
         accentColor="#e05545"
@@ -198,7 +198,7 @@ export function Volcanes() {
           return (
             <span
               key={level}
-              className="inline-flex items-center gap-1.5 text-[.63rem] px-2.5 py-1 rounded"
+              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded"
               style={{ color: cfg.hex, background: cfg.bg, border: `1px solid ${cfg.border}` }}
             >
               <span className="size-1.5 rounded-full" style={{ background: cfg.hex }} />
@@ -233,8 +233,8 @@ export function Volcanes() {
           </div>
 
           {/* Footer */}
-          <p className="mt-6 text-[.6rem] text-center" style={{ color: 'var(--color-muted-foreground)' }}>
-            OAVV · SEGEMAR · Fuente oficial · Caché 2h ·{' '}
+          <p className="mt-6 text-xs text-center" style={{ color: 'var(--color-muted-foreground)' }}>
+            OAVV · SEGEMAR · Fuente oficial · Se actualiza cada 2 horas ·{' '}
             <a
               href="https://oavv.segemar.gob.ar/monitoreo-volcanico/"
               target="_blank"

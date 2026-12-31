@@ -22,7 +22,7 @@ import { WeatherIcon } from '@/components/ui/WeatherIcon'
 // acá solo se muestran. Las horas van en hora de Argentina y, debajo, en UTC.
 
 const MUTED = { color: 'var(--color-muted-foreground)' } as const
-const LABEL_CLASS = 'text-[.67rem] font-medium tracking-widest uppercase'
+const LABEL_CLASS = 'text-xs font-medium tracking-widest uppercase'
 
 function CategoryBadge({ category }: { category: string | null }) {
   if (!category) return null
@@ -30,7 +30,7 @@ function CategoryBadge({ category }: { category: string | null }) {
   return (
     <span
       title={categoryNote(category) ?? undefined}
-      className="px-2.5 py-1 rounded text-[.7rem] font-medium tracking-wide"
+      className="px-2.5 py-1 rounded text-xs font-medium tracking-wide"
       style={{ color: style.color, background: style.bg, border: `1px solid ${style.border}` }}
     >
       {category}
@@ -40,7 +40,7 @@ function CategoryBadge({ category }: { category: string | null }) {
 
 function Chip({ children, color, border }: { children: React.ReactNode; color: string; border: string }) {
   return (
-    <span className="px-2 py-1 rounded text-[.68rem]" style={{ color, border: `1px solid ${border}` }}>
+    <span className="px-2 py-1 rounded text-xs" style={{ color, border: `1px solid ${border}` }}>
       {children}
     </span>
   )
@@ -48,14 +48,14 @@ function Chip({ children, color, border }: { children: React.ReactNode; color: s
 
 function Row({ label, children, inherited }: { label: string; children: React.ReactNode; inherited?: boolean }) {
   return (
-    <div className="flex gap-3 text-[.8rem] leading-[1.6]">
-      <dt className="w-24 shrink-0" style={{ ...MUTED, opacity: 0.85 }}>
+    <div className="flex gap-3 text-sm leading-[1.6]">
+      <dt className="w-24 shrink-0" style={{ ...MUTED }}>
         {label}
       </dt>
       <dd style={{ color: 'var(--color-foreground)' }}>
         {children}
         {inherited && (
-          <span className="text-[.7rem]" style={{ ...MUTED, opacity: 0.7 }}>
+          <span className="text-xs" style={{ ...MUTED }}>
             {' '}
             · sin cambios
           </span>
@@ -99,10 +99,10 @@ function PeriodItem({ period }: { period: TafPeriod }) {
     >
       <div className="flex items-start justify-between flex-wrap gap-2">
         <div>
-          <div className="text-[.85rem] font-medium" style={{ color: 'var(--color-foreground)' }}>
+          <div className="text-sm font-medium" style={{ color: 'var(--color-foreground)' }}>
             {time.local}
           </div>
-          <div className="text-[.67rem]" style={{ ...MUTED, opacity: 0.75 }}>
+          <div className="text-xs" style={{ ...MUTED }}>
             {time.utc} UTC
           </div>
         </div>
@@ -111,7 +111,7 @@ function PeriodItem({ period }: { period: TafPeriod }) {
             {changeLabel(period)}
           </Chip>
           {hasConvectiveSigns(period) && (
-            <Chip color="#e05545" border="rgba(192,57,43,.4)">
+            <Chip color="#f06b5a" border="rgba(192,57,43,.4)">
               Convección: CB, TCU o tormenta
             </Chip>
           )}
@@ -120,7 +120,7 @@ function PeriodItem({ period }: { period: TafPeriod }) {
       </div>
 
       {(explanation || completesAt) && (
-        <p className="text-[.72rem] leading-[1.6]" style={{ ...MUTED, opacity: 0.9 }}>
+        <p className="text-xs leading-[1.6]" style={{ ...MUTED }}>
           {explanation}
           {completesAt && <> Cambio completo hacia {completesAt}.</>}
         </p>
@@ -156,16 +156,16 @@ export function TafDecodedCard({ taf }: { taf: TafDecoded }) {
   return (
     <div className="space-y-3">
       <div>
-        <p className={`${LABEL_CLASS} mb-1.5`} style={{ ...MUTED, opacity: 0.75 }}>
+        <p className={`${LABEL_CLASS} mb-1.5`} style={{ ...MUTED }}>
           TAF — Pronóstico decodificado
         </p>
-        <p className="text-[.75rem] leading-[1.6]" style={MUTED}>
+        <p className="text-xs leading-[1.6]" style={MUTED}>
           {validity && <>Vigente {validity.local}. </>}
           {taf.issued_at && <>Emitido {formatLocalInstant(taf.issued_at)}. </>}
           Horas de Argentina; debajo de cada una, UTC.
         </p>
         {taf.temperatures.length > 0 && (
-          <p className="text-[.75rem] leading-[1.6]" style={MUTED}>
+          <p className="text-xs leading-[1.6]" style={MUTED}>
             {taf.temperatures.map(formatTemperature).join(' · ')}
           </p>
         )}
@@ -177,24 +177,24 @@ export function TafDecodedCard({ taf }: { taf: TafDecoded }) {
         ))}
       </ol>
 
-      <p className="text-[.7rem] leading-[1.6]" style={{ ...MUTED, opacity: 0.85 }}>
+      <p className="text-xs leading-[1.6]" style={{ ...MUTED }}>
         La categoría (VFR, MVFR, IFR, LIFR) sale de la visibilidad y el techo de cada período con los umbrales
         de la FAA; los límites están en «Categorías de vuelo», más abajo en esta página.
       </p>
 
       <details>
-        <summary className="cursor-pointer text-[.75rem]" style={MUTED}>
+        <summary className="cursor-pointer text-xs" style={MUTED}>
           Ver el TAF original
         </summary>
         <div
-          className="mt-2 rounded-md px-5 py-4 overflow-x-auto text-[.82rem] leading-[1.8]"
+          className="mt-2 rounded-md px-5 py-4 overflow-x-auto text-sm leading-[1.8]"
           style={{ fontFamily: 'monospace', color: '#c8e6ff', background: '#020810', border: '1px solid var(--color-border)' }}
         >
           {taf.raw}
         </div>
       </details>
 
-      <p className="text-[.67rem]" style={{ ...MUTED, opacity: 0.75 }}>
+      <p className="text-xs" style={{ ...MUTED }}>
         Fuente: Aviation Weather Center (NOAA),{' '}
         <a
           href="https://aviationweather.gov"

@@ -58,7 +58,7 @@ export const TAF_ZONE = 'America/Argentina/Buenos_Aires'
 export const FLIGHT_CATEGORY_STYLES: Record<string, { color: string; bg: string; border: string }> = {
   VFR: { color: '#3ecf7a', bg: 'rgba(62,207,122,.12)', border: 'rgba(62,207,122,.4)' },
   MVFR: { color: '#5aaad8', bg: 'rgba(43,143,212,.12)', border: 'rgba(43,143,212,.4)' },
-  IFR: { color: '#e05545', bg: 'rgba(192,57,43,.12)', border: 'rgba(192,57,43,.4)' },
+  IFR: { color: '#f06b5a', bg: 'rgba(192,57,43,.12)', border: 'rgba(192,57,43,.4)' },
   LIFR: { color: '#cc66ff', bg: 'rgba(204,102,255,.12)', border: 'rgba(204,102,255,.4)' },
   UNKNOWN: { color: '#90aabb', bg: 'rgba(96,112,128,.12)', border: 'rgba(96,112,128,.4)' },
 }

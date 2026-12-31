@@ -5,7 +5,8 @@ import { NowCard } from '@/components/landing/NowCard'
 import { DecisionShortcuts } from '@/components/landing/DecisionShortcuts'
 import type { LocationState } from '@/hooks/useLocation'
 import { CARD_ALPHA } from '@/lib/navContrast'
-import { GROUP_HEADING, TOOL_FAMILIES, type Tool, type ToolFamily } from '@/lib/toolRegistry'
+import { LANDING_FAMILIES } from '@/lib/landingCatalog'
+import { GROUP_HEADING, type Tool, type ToolFamily } from '@/lib/toolRegistry'
 
 interface LandingProps {
   location: LocationState | null
@@ -28,7 +29,7 @@ export function Landing({ location, isFallback, onDetectLocation, geoLoading }: 
       <FadeContent>
         {/* Tool catalog, one group per family, with the same colors as the menu */}
         <div className="mt-10 flex flex-col gap-10">
-          {TOOL_FAMILIES.map(({ family, tools }) => (
+          {LANDING_FAMILIES.map(({ family, tools }) => (
             <ToolGroup key={family.id} family={family} tools={tools} />
           ))}
         </div>
@@ -62,9 +63,9 @@ export function Landing({ location, isFallback, onDetectLocation, geoLoading }: 
   )
 }
 
-/** Four cards fill a desktop row; three or five go three per row. */
+/** Two or four cards fill a row; three go three per row. */
 const gridColumns = (count: number) =>
-  count === 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-2 lg:grid-cols-3'
+  count === 2 ? 'sm:grid-cols-2' : count === 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-2 lg:grid-cols-3'
 
 function ToolGroup({ family, tools }: { family: ToolFamily; tools: readonly Tool[] }) {
   const headingId = `grupo-${family.id}`

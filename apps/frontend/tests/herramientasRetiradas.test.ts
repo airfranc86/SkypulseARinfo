@@ -1,3 +1,4 @@
+import { TITULOS } from '../src/lib/metaPagina.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -16,7 +17,7 @@ test('las tres herramientas retiradas no están en el menú, ni en las rutas, ni
   for (const ruta of RETIRADAS) {
     assert.ok(!TOOLS.some((t) => t.path === ruta), ruta)
     assert.ok(!read('../src/App.tsx').includes(`path="${ruta}"`), ruta)
-    assert.ok(!read('../src/hooks/usePageTitle.ts').includes(`'${ruta}'`), ruta)
+    assert.ok(!(ruta in TITULOS), ruta)
   }
   assert.ok(!DATA_SOURCES.some((s) => /isobara|cizalladura|densidad/i.test(`${s.title} ${s.summary}`)))
   assert.doesNotMatch(read('../vercel.json'), /github\.io/)

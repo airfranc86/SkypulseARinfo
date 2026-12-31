@@ -20,8 +20,11 @@ test('el aviso se anuncia como estado y lleva el texto de staleForecastNotice', 
 
 test('el aviso no se pinta sin texto y se actualiza cada minuto con la página abierta', () => {
   assert.match(NOTICE, /if \(!text\) return null/)
-  assert.match(NOTICE, /setInterval\(\(\) => setNowMs\(Date\.now\(\)\), CLOCK_TICK_MS\)/)
-  assert.match(NOTICE, /clearInterval/)
+  assert.match(NOTICE, /const nowMs = useMinuteClock\(\)/)
+  const reloj = readFileSync(new URL('../src/hooks/useMinuteClock.ts', import.meta.url), 'utf8')
+  assert.match(reloj, /CLOCK_TICK_MS = 60_000/)
+  assert.match(reloj, /setInterval\(\(\) => setNowMs\(Date\.now\(\)\), CLOCK_TICK_MS\)/)
+  assert.match(reloj, /clearInterval/)
 })
 
 test('el aviso usa el estilo ámbar de los avisos del sitio, con texto de al menos 12 px', () => {

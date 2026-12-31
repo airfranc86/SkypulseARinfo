@@ -129,7 +129,7 @@ const RISK_TOOLS: readonly Tool[] = [
 
 const SKY_TOOLS: readonly Tool[] = [
   onLayer({
-    id: 'clouds', path: '/nubes', label: 'Nubes', title: 'Catálogo del cielo',
+    id: 'clouds', path: '/nubes', label: 'Nubes', title: 'Nubes',
     description: '13 tipos de nubes y 5 fenómenos aeronáuticos con escalas de peligro.', Icon: Cloud, family: 'sky',
   }, 'clouds'),
   onLayer({
@@ -141,7 +141,7 @@ const SKY_TOOLS: readonly Tool[] = [
     description: 'Qué significan los colores del radar y del satélite, con enlace a un radar en vivo.', Icon: Radar, family: 'sky',
   }, 'space'),
   onLayer({
-    id: 'fog', path: '/niebla', label: 'Niebla', title: 'Niebla y visibilidad',
+    id: 'fog', path: '/niebla', label: 'Niebla', title: 'Niebla y neblina',
     description: 'Visibilidad actual y pronóstico de niebla hora a hora.', Icon: Eye, family: 'sky',
   }, 'ground'),
 ]

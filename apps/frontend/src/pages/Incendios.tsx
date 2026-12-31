@@ -1,4 +1,5 @@
 import { ChartNoAxesColumn, TriangleAlert } from 'lucide-react'
+import { formatNumber } from '@/lib/formato'
 import type { FireDangerSlot } from '@/lib/api'
 import { useFireDanger } from '@/hooks/useWeather'
 import { ColdStartNotice, LoadError } from '@/components/ui/LoadError'
@@ -36,7 +37,7 @@ const RISK_SCALE = [
   { label: 'Muy bajo', color: '#3ecf7a' },
   { label: 'Bajo',     color: '#7ec855' },
   { label: 'Moderado', color: '#f0a030' },
-  { label: 'Alto',     color: '#e05545' },
+  { label: 'Alto',     color: '#f06b5a' },
   { label: 'Muy alto', color: '#e03535' },
   { label: 'Extremo',  color: '#ff3333' },
 ] as const
@@ -84,9 +85,9 @@ function RiskScaleBar({ score, currentLabel, currentColor }: { score: number; cu
           className="text-5xl font-bold motion-safe:[transition:color_0.6s_ease]"
           style={{ color: currentColor, fontFamily: 'var(--font-serif)' }}
         >
-          {score.toFixed(1)}
+          {formatNumber(score, 1)}
         </span>
-        <span className="text-[.6rem] uppercase tracking-widest" style={{ color: 'var(--color-muted-foreground)' }}>
+        <span className="text-xs uppercase tracking-widest" style={{ color: 'var(--color-muted-foreground)' }}>
           Escala de riesgo (0–100)
         </span>
       </div>
@@ -135,7 +136,7 @@ function RiskScaleBar({ score, currentLabel, currentColor }: { score: number; cu
         {RISK_SCALE.map((r) => (
           <div key={r.label} className="flex-1 text-center">
             <span
-              className="text-[.48rem] leading-tight block"
+              className="text-xs leading-tight block"
               style={{
                 color: r.label === currentLabel ? r.color : 'var(--color-muted-foreground)',
                 fontWeight: r.label === currentLabel ? 700 : undefined,
@@ -184,12 +185,12 @@ function ConditionChip({
           ) : (
             <ChartNoAxesColumn size={18} strokeWidth={2} aria-hidden="true" className="shrink-0" />
           )}
-          <span className="text-[.6rem] uppercase tracking-widest" style={{ color: 'var(--color-muted-foreground)' }}>
+          <span className="text-xs uppercase tracking-widest" style={{ color: 'var(--color-muted-foreground)' }}>
             {label}
           </span>
         </div>
         {critical && (
-          <span className="inline-flex items-center gap-1 text-[.5rem] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded" style={{ color: 'var(--color-warn)', background: 'rgba(224,85,69,0.12)' }}>
+          <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wide px-1.5 py-0.5 rounded" style={{ color: 'var(--color-warn)', background: 'rgba(224,85,69,0.12)' }}>
             <TriangleAlert size={10} strokeWidth={2.5} aria-hidden="true" />
             crítico
           </span>
@@ -277,7 +278,7 @@ function RiskTimeline({ slots }: { slots: FireDangerSlot[] }) {
         {groups.map((g) => (
           <div key={g.hourLabel} className="flex-1 text-center">
             <span
-              className="text-[.5rem]"
+              className="text-xs"
               style={{
                 color: g.isNow ? 'var(--color-primary)' : 'var(--color-muted-foreground)',
                 fontWeight: g.isNow ? 700 : undefined,
@@ -400,7 +401,7 @@ export function Incendios({ location }: Props) {
             {/* Open-Meteo no trae el índice FWI: el puntaje siempre es una estimación */}
             <div className="flex justify-center -mt-2">
               <span
-                className="text-[.6rem] font-semibold uppercase tracking-wide px-2.5 py-1 rounded"
+                className="text-xs font-semibold uppercase tracking-wide px-2.5 py-1 rounded"
                 style={{
                   color: 'var(--color-watch)',
                   background: 'rgba(240,160,48,.08)',
@@ -437,7 +438,7 @@ export function Incendios({ location }: Props) {
               <ConditionChip
                 label="Precipitación"
                 value={current?.precip_mm !== null && current?.precip_mm !== undefined
-                  ? current.precip_mm.toFixed(1)
+                  ? formatNumber(current.precip_mm, 1)
                   : null}
                 unit="mm"
               />
@@ -456,7 +457,7 @@ export function Incendios({ location }: Props) {
             >
               <div>
                 <p
-                  className="text-[.55rem] font-semibold uppercase tracking-widest mb-1"
+                  className="text-xs font-semibold uppercase tracking-widest mb-1"
                   style={{ color: 'var(--color-muted-foreground)' }}
                 >
                   Pico de riesgo
@@ -482,8 +483,8 @@ export function Incendios({ location }: Props) {
             </div>
 
             {/* Footer — compact single line */}
-            <p className="text-[.6rem] text-center" style={{ color: 'var(--color-muted-foreground)' }}>
-              ⓘ Estimado · Caché 1 h
+            <p className="text-xs text-center" style={{ color: 'var(--color-muted-foreground)' }}>
+              ⓘ Estimado · Se actualiza cada hora
             </p>
           </div>
         </FadeContent>

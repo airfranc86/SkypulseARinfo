@@ -120,7 +120,7 @@ export function SportBlock({ lat, lon, current: observed, hourlyEntries }: Sport
           </span>
         </div>
         <span
-          className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
+          className="text-xs font-semibold px-2 py-0.5 rounded-full"
           style={{
             background: labelBg,
             color: labelColor,
@@ -155,7 +155,7 @@ export function SportBlock({ lat, lon, current: observed, hourlyEntries }: Sport
           {/* Feels like — protagonist */}
           <div>
             <p
-              className="text-[10px] uppercase tracking-wide mb-0.5"
+              className="text-xs uppercase tracking-wide mb-0.5"
               style={{ color: 'var(--color-muted-foreground)' }}
             >
               Sensación térmica
@@ -178,7 +178,7 @@ export function SportBlock({ lat, lon, current: observed, hourlyEntries }: Sport
                 >
                   <WeatherIcon code={SPORT_FACTOR_ICON_CODES.wind} size={24} className="-my-1" />
                   <div className="min-w-0">
-                    <p className="text-[10px] uppercase tracking-wide" style={{ color: 'var(--color-muted-foreground)' }}>Viento</p>
+                    <p className="text-xs uppercase tracking-wide" style={{ color: 'var(--color-muted-foreground)' }}>Viento</p>
                     <p className="text-xs font-medium truncate" style={{ color: 'var(--color-foreground)' }}>
                       {Math.round(windSpeed)} km/h{windDir ? ` · ${windDir}` : ''}
                     </p>
@@ -192,7 +192,7 @@ export function SportBlock({ lat, lon, current: observed, hourlyEntries }: Sport
                 >
                   <WeatherIcon code={sunIcon} size={24} className="-my-1" />
                   <div className="min-w-0">
-                    <p className="text-[10px] uppercase tracking-wide" style={{ color: 'var(--color-muted-foreground)' }}>Sol</p>
+                    <p className="text-xs uppercase tracking-wide" style={{ color: 'var(--color-muted-foreground)' }}>Sol</p>
                     <p className="text-xs font-medium truncate" style={{ color: 'var(--color-foreground)' }}>{sunLabel}</p>
                   </div>
                 </div>
@@ -231,7 +231,7 @@ export function SportBlock({ lat, lon, current: observed, hourlyEntries }: Sport
                         minWidth: '2.6rem',
                       }}
                     >
-                      <p className="text-[10px]" style={{ color: 'var(--color-muted-foreground)' }}>
+                      <p className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
                         {h.hour_label}
                       </p>
                       <p

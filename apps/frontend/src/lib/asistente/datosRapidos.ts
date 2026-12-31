@@ -7,6 +7,7 @@
  * hour. A warnings feed that did not answer is "unknown", never "no warnings": it only leaves the warnings out.
  */
 import type { LaundryForecastResponse, SmnAlertasResponse, WeatherDashboardResponse } from '../api.ts'
+import { arDateKey } from '../dates.ts'
 import { buildVerdict } from '../weatherVerdict.ts'
 import { esViejo } from './datosHumor.ts'
 import type { DatosRapidos } from './respuestasRapidas.ts'
@@ -27,5 +28,5 @@ export function datosRapidosDesde(
           alertas,
         )
       : null
-  return { veredicto, diasRopa: ropa ? ropa.days : null }
+  return { veredicto, diasRopa: ropa ? ropa.days : null, hoy: arDateKey(ahoraMs) }
 }

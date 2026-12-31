@@ -1,4 +1,5 @@
 import { type ReactElement } from 'react'
+import { formatNumber } from '@/lib/formato'
 
 interface TrendChartItem {
   label: string
@@ -81,10 +82,10 @@ export function TrendChart({ data, unit = 'm', title }: TrendChartProps): ReactE
                 </div>
               </div>
               <span
-                className="w-12 text-right text-xs"
+                className="min-w-14 whitespace-nowrap text-right text-xs"
                 style={{ color: 'var(--color-foreground)' }}
               >
-                {item.value}
+                {formatNumber(item.value)}{' '}
                 <span style={{ color: 'var(--color-muted-foreground)' }}>{unit}</span>
               </span>
             </div>

@@ -5,11 +5,12 @@
  * `label`, `score` and `is_best`.
  */
 import type { LaundryDay } from './api.ts'
+import { dayText } from './dates.ts'
 import { LABEL_COLOR, resolveLabel, type QualityLabel } from './qualityScale.ts'
 
 type LaundryDayInput = Pick<
   LaundryDay,
-  'label' | 'score' | 'is_best' | 'day_label' | 'confidence_label'
+  'label' | 'score' | 'is_best' | 'date' | 'confidence_label'
 >
 
 interface LaundryDayView {
@@ -19,7 +20,7 @@ interface LaundryDayView {
   showBestBadge: boolean
   /** Short note for days the backend rates with medium (or low) confidence, or null. */
   confidenceText: string | null
-  /** The day, written once ("Sáb 10/10"). */
+  /** The day, written once and as in Previsión ("Hoy 31 dic", "Sáb 10 oct"). */
   dayText: string
 }
 
@@ -44,11 +45,11 @@ function confidenceText(label: LaundryDay['confidence_label']): string | null {
   return null
 }
 
-export function laundryDayView(day: LaundryDayInput): LaundryDayView {
+export function laundryDayView(day: LaundryDayInput, today: string): LaundryDayView {
   return {
     labelColor: LABEL_COLOR[resolveLabel(day)],
     showBestBadge: isQualifiedBest(day),
     confidenceText: confidenceText(day.confidence_label),
-    dayText: day.day_label,
+    dayText: dayText(day.date, today),
   }
 }

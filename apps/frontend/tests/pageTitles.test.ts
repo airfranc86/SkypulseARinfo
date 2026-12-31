@@ -1,9 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { TITULOS } from '../src/lib/metaPagina.ts'
 import { DATA_PAGE_PATH } from '../src/lib/siteLinks.ts'
 
-// `usePageTitle` pone el título de la pestaña (y el `page_title` de Analytics) desde un mapa ruta -> título:
+// `usePageTitle` (con `lib/metaPagina.ts`) pone el título de la pestaña (y el `page_title` de Analytics) desde un mapa ruta -> título:
 // toda ruta real que no figura cae en el título del 404. Esta prueba cruza las rutas de App.tsx con ese mapa.
 // Es estructural (lee el texto de los archivos): el hook toca el navegador y `node --test` no lo monta.
 
@@ -27,11 +28,7 @@ function rutasConPagina(app: string): string[] {
   return rutas
 }
 
-function titulos(hook: string): Map<string, string> {
-  const mapa = new Map<string, string>()
-  for (const m of hook.matchAll(/^\s*'([^']+)':\s*'([^']+)',?$/gm)) mapa.set(m[1], m[2])
-  return mapa
-}
+const MAPA = new Map(Object.entries(TITULOS))
 
 test('se leen las rutas con página de App.tsx (la prueba no puede quedar vacía)', () => {
   const rutas = rutasConPagina(leer('App.tsx'))
@@ -43,19 +40,19 @@ test('se leen las rutas con página de App.tsx (la prueba no puede quedar vacía
   assert.ok(!rutas.includes('/lavar-coche'), 'una redirección no es una página')
 })
 
-test('toda ruta con página tiene su título en usePageTitle (si no, la pestaña dice "404")', () => {
-  const mapa = titulos(leer('hooks/usePageTitle.ts'))
+test('toda ruta con página tiene su título en el mapa de títulos (si no, la pestaña dice "404")', () => {
+  const mapa = MAPA
   const sinTitulo = rutasConPagina(leer('App.tsx')).filter((ruta) => ruta !== '/' && !mapa.has(ruta))
 
   assert.deepEqual(sinTitulo, [], `rutas sin título: ${sinTitulo.join(', ')}`)
 })
 
 test('/hacer-deporte tiene su propio título', () => {
-  assert.equal(titulos(leer('hooks/usePageTitle.ts')).get('/hacer-deporte'), 'SkyPulse — Hacer deporte')
+  assert.equal(MAPA.get('/hacer-deporte'), 'SkyPulse — Hacer deporte')
 })
 
 test('ningún título se repite ni usa el del 404', () => {
-  const mapa = titulos(leer('hooks/usePageTitle.ts'))
+  const mapa = MAPA
   const valores = [...mapa.values()]
 
   assert.equal(new Set(valores).size, valores.length, 'hay títulos repetidos')

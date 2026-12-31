@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import { useMinuteClock } from '@/hooks/useMinuteClock'
 import { CloudRain, CloudLightning, Info, OctagonAlert, Sun, TriangleAlert, Wind, type LucideIcon } from 'lucide-react'
 import { WeatherIcon } from '@/components/ui/WeatherIcon'
 import { WindArrow } from '@/components/ui/WindArrow'
@@ -50,18 +51,6 @@ const SEVERITY_GLOW: Record<CriticalLevel, { glowColor: string; colors: string[]
   naranja: { glowColor: '25 100 63', colors: [LEVEL_COLOR.naranja, '#ffb36b', LEVEL_COLOR.naranja] },
 }
 const DEFAULT_GLOW = { glowColor: '40 65 54', colors: ['#c8a84b', '#f0d060', '#5aaad8'] }
-
-const CLOCK_TICK_MS = 60_000
-
-/** Current time, refreshed every minute so "hace M min" keeps counting while the page stays open. */
-function useMinuteClock(): number {
-  const [nowMs, setNowMs] = useState(() => Date.now())
-  useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), CLOCK_TICK_MS)
-    return () => window.clearInterval(id)
-  }, [])
-  return nowMs
-}
 
 function formatDegrees(value: number | null): string {
   return value !== null ? `${Math.round(value)}°` : '—'
@@ -260,7 +249,7 @@ function HeroFooter({ sources, sourceFooter, notices, attribution }: HeroFooterP
         <div className="mt-2 space-y-1">
           {notices.length > 0 && <NoticeList notices={notices} />}
           {attribution && (
-            <p className="text-[0.6875rem]" style={{ color: 'var(--color-muted-foreground)' }}>
+            <p className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
               {attribution}
             </p>
           )}

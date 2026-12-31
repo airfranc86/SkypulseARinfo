@@ -50,14 +50,14 @@ test('the page loads lazily only on the dev server (so a production build ships 
 })
 
 test('the tab title is set for /preguntale', () => {
-  assert.match(leer('hooks/usePageTitle.ts'), /'\/preguntale':\s*'SkyPulse — Preguntale a Mora'/)
+  assert.match(leer('lib/metaPagina.ts'), /'\/preguntale':\s*'SkyPulse — Preguntale a Mora'/)
 })
 
 test('usePageTitle delegates to the pure rule and passes it the gallery switch (the rule itself is covered in tituloPagina.test.ts)', () => {
   const hook = leer('hooks/usePageTitle.ts')
   assert.match(hook, /GALERIA_VISIBLE\s*=\s*leerConfigAsistente\(import\.meta\.env\)\.visible\s*&&\s*import\.meta\.env\.DEV\b/)
   assert.match(hook, /RUTAS_CON_BANDERA\s*=\s*new Set\(\['\/preguntale'\]\)/)
-  assert.match(hook, /tituloDeRuta\(\s*location\.pathname,\s*TITLES,\s*NOT_FOUND_TITLE,\s*RUTAS_CON_BANDERA,\s*GALERIA_VISIBLE\s*\)/)
+  assert.match(hook, /tituloDeRuta\(\s*location\.pathname,\s*TITULOS,\s*NOT_FOUND_TITLE,\s*RUTAS_CON_BANDERA,\s*GALERIA_VISIBLE\s*\)/)
 })
 
 test('the review page buttons cannot be left mute: disabled with reduced motion or while a blink plays', () => {
@@ -76,7 +76,7 @@ test('/preguntale has no link anywhere: it is reached by typing the address', ()
     .filter((f) => readFileSync(f, 'utf8').includes('/preguntale'))
     .map((f) => f.replaceAll('\\', '/').split('/src/')[1])
     .sort()
-  assert.deepEqual(conMencion, ['App.tsx', 'hooks/usePageTitle.ts'])
+  assert.deepEqual(conMencion, ['App.tsx', 'hooks/usePageTitle.ts', 'lib/metaPagina.ts'])
 })
 
 test('the review page shows the nine moods from the shared list and the four sizes', () => {

@@ -55,7 +55,7 @@ export function NotFound() {
             Visibilidad Nula
           </motion.h1>
           <motion.p className="nf-description" variants={revealItem}>
-            El reporte meteorológico que buscas está fuera de nuestro radar o la señal se ha perdido en la
+            El reporte meteorológico que buscás está fuera de nuestro radar o la señal se ha perdido en la
             tormenta.
           </motion.p>
 

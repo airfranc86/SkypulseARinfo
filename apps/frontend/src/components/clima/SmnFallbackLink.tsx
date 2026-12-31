@@ -13,7 +13,7 @@ export function SmnFallbackLink() {
         href={SMN_URL}
         target="_blank"
         rel="noopener noreferrer"
-        className="inline-flex items-center min-h-[44px] px-3 text-[11px] underline hover:opacity-80"
+        className="inline-flex items-center min-h-[44px] px-3 text-xs underline hover:opacity-80"
         style={{ color: 'var(--color-muted-foreground)' }}
       >
         Consulta oficial: smn.gob.ar

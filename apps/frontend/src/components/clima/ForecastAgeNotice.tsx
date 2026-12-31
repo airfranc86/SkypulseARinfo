@@ -1,18 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useMinuteClock } from '@/hooks/useMinuteClock'
 import { Clock } from 'lucide-react'
 import { staleForecastNotice } from '@/lib/forecastAge'
-
-const CLOCK_TICK_MS = 60_000
-
-/** Current time, refreshed every minute so the notice appears and its age keeps counting while the page stays open. */
-function useMinuteClock(): number {
-  const [nowMs, setNowMs] = useState(() => Date.now())
-  useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), CLOCK_TICK_MS)
-    return () => window.clearInterval(id)
-  }, [])
-  return nowMs
-}
 
 interface Props {
   /** `forecast_fetched_at` of the dashboard response (ISO); null or absent = unknown age, no notice. */

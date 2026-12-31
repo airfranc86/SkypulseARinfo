@@ -16,35 +16,20 @@ import {
 import { ColdStartNotice, LoadError } from '@/components/ui/LoadError'
 import { isWaitingForColdStart } from '@/lib/loadError'
 import { ModelBadge } from '@/components/ui/ModelBadge'
+import { formatNumber } from '@/lib/formato'
 import { magnitudeInfo } from '@/lib/magnitude'
+import { translatePlace } from '@/lib/sismoMapa'
 import { distanceText, featuredQuake, type FeaturedQuake } from '@/lib/sismoDestacado'
 import { FadeContent } from '@/components/animated/FadeContent'
 import { ShatterText } from '@/components/animated/ShatterText'
 
 interface Props { location: LocationState | null }
 
-/** Traduce el campo `place` de USGS al español.
- *  Formato típico: "10km NW of San Juan, Argentina"
- *  → "10 km NO de San Juan, Argentina"
- */
-function translatePlace(raw: string): string {
-  return raw
-    // Dirección compuesta primero (orden importa: NW antes de W)
-    .replace(/\bNW\b/g, 'NO')
-    .replace(/\bSW\b/g, 'SO')
-    .replace(/\bNE\b/g, 'NE')
-    .replace(/\bSE\b/g, 'SE')
-    // Cardinales simples: solo W→O (N, S, E son iguales en español)
-    .replace(/\bW\b/g, 'O')
-    // "of" → "de"
-    .replace(/\bof\b/g, 'de')
-}
-
 function relativeTime(dateStr: string): string {
   const diff = Math.round((Date.now() - new Date(dateStr).getTime()) / 60_000)
   if (diff < 60)      return `hace ${diff} min`
-  if (diff < 60 * 24) return `hace ${Math.round(diff / 60)}h`
-  return `hace ${Math.round(diff / 60 / 24)}d`
+  if (diff < 60 * 24) return `hace ${Math.round(diff / 60)} h`
+  return `hace ${Math.round(diff / 60 / 24)} d`
 }
 
 function mapsUrl(lat: number, lon: number): string {
@@ -52,11 +37,11 @@ function mapsUrl(lat: number, lon: number): string {
 }
 
 function depthLabel(depthKm: number): string {
-  return `Profundidad: ${depthKm.toFixed(0)} km (desde la superficie)`
+  return `Profundidad: ${formatNumber(depthKm)} km (desde la superficie)`
 }
 
 function localTime(dateStr: string): string {
-  return new Date(dateStr).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
+  return new Date(dateStr).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })
 }
 
 /** Texto "Sincronizado hace Xs" — re-renderiza cada segundo para que cuente en vivo. */
@@ -114,8 +99,8 @@ const columns: Column<EarthquakeEvent>[] = [
             }}
           />
           <span style={{ color: textColor, fontWeight, fontSize, fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.01em', lineHeight: 1 }}>
-            {mag.toFixed(1)}
-            <span style={{ fontSize: '0.6em', marginLeft: 2, opacity: 0.65, fontWeight: 400 }}>Mw</span>
+            {formatNumber(mag, 1)}
+            <span style={{ fontSize: '0.75rem', marginLeft: 2, fontWeight: 400 }}>Mw</span>
           </span>
         </span>
       )
@@ -153,7 +138,7 @@ const columns: Column<EarthquakeEvent>[] = [
   {
     key: 'occurred_at',
     header: 'Cuándo',
-    style: { width: '90px', minWidth: '90px', maxWidth: '90px' },
+    style: { width: '120px', minWidth: '120px', maxWidth: '120px' },
     render: (v: unknown) => {
       if (!v) return '—'
       const d = new Date(String(v))
@@ -164,7 +149,7 @@ const columns: Column<EarthquakeEvent>[] = [
       return (
         <span style={{ display: 'flex', flexDirection: 'column', gap: '2px', lineHeight: 1.3 }}>
           <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--color-foreground)' }}>{rel}</span>
-          <span style={{ fontSize: '0.7rem', color: 'var(--color-muted-foreground)' }}>{fecha} · {hora}</span>
+          <span style={{ fontSize: '0.75rem', color: 'var(--color-muted-foreground)' }}>{fecha} · {hora}</span>
         </span>
       )
     },
@@ -172,12 +157,12 @@ const columns: Column<EarthquakeEvent>[] = [
   {
     key: 'depth_km',
     header: 'Profundidad',
-    render: (v: unknown) => `${Number(v).toFixed(0)} km`,
+    render: (v: unknown) => `${formatNumber(Number(v))} km`,
   },
   {
     key: 'distance_km',
     header: 'Distancia',
-    render: (v: unknown) => `${Number(v).toFixed(0)} km`,
+    render: (v: unknown) => `${formatNumber(Number(v))} km`,
   },
 ]
 
@@ -239,7 +224,7 @@ export function Terremotos({ location }: Props) {
             border: '1px solid rgba(224,85,69,0.2)',
           }}
         >
-          <Waves size={32} style={{ color: '#e05545' }} />
+          <Waves size={32} style={{ color: '#f06b5a' }} />
         </div>
         <div className="flex-1 min-w-0">
           {/* h1 real para a11y/SEO — FallingText es decorativo al click */}
@@ -248,18 +233,18 @@ export function Terremotos({ location }: Props) {
               className="sr-only"
               style={{ fontFamily: 'var(--font-serif)' }}
             >
-              Sismos en Argentina
+              Terremotos
             </h1>
             <div aria-hidden="true" title="Hacé click para ver el efecto" style={{ height: '56px' }}>
               <ShatterText
-                text="Sismos en Argentina"
+                text="Terremotos"
                 fontSize="1.4rem"
               />
             </div>
           </div>
           <div className="mt-1 flex items-center gap-2 flex-wrap">
             <p className="text-sm" style={{ color: 'var(--color-muted-foreground)' }}>
-              {location.label} · radio 2000 km
+              {location.label} · radio 2.000 km
             </p>
             <ModelBadge
               model={data?.events?.[0]?.source === 'emsc' ? 'emsc' : 'usgs'}
@@ -281,7 +266,7 @@ export function Terremotos({ location }: Props) {
               disabled={isFetching}
               aria-label="Actualizar sismos ahora"
               className="inline-flex items-center gap-1.5 text-xs font-medium rounded-full px-3 min-h-[32px] transition-opacity hover:opacity-80 disabled:opacity-50"
-              style={{ background: 'rgba(224,85,69,0.1)', color: '#e05545', border: '1px solid rgba(224,85,69,0.3)' }}
+              style={{ background: 'rgba(224,85,69,0.1)', color: '#f06b5a', border: '1px solid rgba(224,85,69,0.3)' }}
             >
               <RefreshCw size={12} aria-hidden="true" className={isFetching ? 'animate-spin' : ''} />
               {isFetching ? 'Actualizando…' : 'Actualizar'}
@@ -357,8 +342,8 @@ export function Terremotos({ location }: Props) {
                           style={{ width: 9, height: 9, background: dotColor, boxShadow: glow ? `0 0 8px 2px ${dotColor}99` : undefined }}
                         />
                         <span style={{ color: textColor, fontWeight, fontSize: '1.15rem', fontVariantNumeric: 'tabular-nums' }}>
-                          {ev.magnitude.toFixed(1)}
-                          <span style={{ fontSize: '0.65em', marginLeft: 2, opacity: 0.65, fontWeight: 400 }}>Mw</span>
+                          {formatNumber(ev.magnitude, 1)}
+                          <span style={{ fontSize: '0.75rem', marginLeft: 2, fontWeight: 400 }}>Mw</span>
                         </span>
                       </div>
                       <p style={{ color: 'var(--color-foreground)', fontSize: '0.9rem', lineHeight: 1.35 }}>
@@ -371,7 +356,7 @@ export function Terremotos({ location }: Props) {
                         {depthLabel(ev.depth_km)}
                       </p>
                       <p style={{ fontSize: '0.8rem', color: 'var(--color-foreground)' }}>
-                        Distancia: {ev.distance_km.toFixed(0)} km
+                        Distancia: {formatNumber(ev.distance_km)} km
                       </p>
                       <div className="mt-1 flex items-center gap-2">
                         <a
@@ -380,7 +365,7 @@ export function Terremotos({ location }: Props) {
                           rel="noopener noreferrer"
                           aria-label={`Ver ${translatePlace(ev.place)} en Google Maps`}
                           className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg text-sm font-medium min-h-[44px] transition-opacity hover:opacity-80"
-                          style={{ background: 'rgba(224,85,69,0.1)', color: '#e05545', border: '1px solid rgba(224,85,69,0.3)' }}
+                          style={{ background: 'rgba(224,85,69,0.1)', color: '#f06b5a', border: '1px solid rgba(224,85,69,0.3)' }}
                         >
                           <MapPin size={14} aria-hidden="true" />
                           Google Maps
@@ -462,7 +447,7 @@ function FeaturedQuakeCard({ featured, placeLabel }: { featured: FeaturedQuake<E
         {FEATURED_HEADING[kind]}
       </p>
       <p className="mt-2 leading-tight" style={{ color: textColor, fontWeight: 700 }}>
-        <span className="text-3xl tabular-nums">M {event.magnitude.toFixed(1)}</span>
+        <span className="text-3xl tabular-nums">M {formatNumber(event.magnitude, 1)}</span>
         <span className="block text-base">{translatePlace(event.place)}</span>
       </p>
       <p className="mt-1.5 text-base font-semibold" style={{ color: 'var(--color-foreground)' }}>
@@ -495,12 +480,12 @@ function FeaturedQuakeCard({ featured, placeLabel }: { featured: FeaturedQuake<E
       </div>
       {latest && (
         <p className="mt-1 border-t pt-2.5 text-sm" style={{ ...muted, borderColor: 'var(--color-border)' }}>
-          Último registrado: M {latest.magnitude.toFixed(1)} · {translatePlace(latest.place)} · {relativeTime(latest.occurred_at)}
+          Último registrado: M {formatNumber(latest.magnitude, 1)} · {translatePlace(latest.place)} · {relativeTime(latest.occurred_at)}
         </p>
       )}
       {noStrongToday && (
         <p className="mt-1 border-t pt-2.5 text-sm" style={{ color: 'var(--color-foreground)', borderColor: 'var(--color-border)' }}>
-          Ningún sismo de M 4.5 o más en las últimas 24 horas.
+          Ningún sismo de M 4,5 o más en las últimas 24 horas.
         </p>
       )}
     </section>

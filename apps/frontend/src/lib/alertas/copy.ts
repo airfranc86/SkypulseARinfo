@@ -40,6 +40,8 @@ export const ENVIO_AUTOMATICO_ACTIVO = true
 /** Los textos que dependen de si el envío automático existe, cada uno con su versión según el modo. */
 interface TextosPorModo {
   titulo: string
+  /** Lo único que se lee antes del formulario. */
+  resumen: string
   intro: string
   consentimiento: string
   tituloInstalarIos: string
@@ -50,6 +52,7 @@ interface TextosPorModo {
 /** Los textos ORIGINALES, con el envío automático activo. No tocar: es lo que vuelve al activar la constante. */
 const TEXTOS_CON_ENVIO: TextosPorModo = Object.freeze({
   titulo: 'Avisos de tormenta en tu celular',
+  resumen: 'Te avisamos si se esperan tormentas en tu ciudad. Es un pronóstico de SkyPulse, no un aviso oficial.',
   intro:
     'SkyPulse avisa a las 21 h cuando se esperan tormentas para mañana y, durante el día, si aparece una tormenta nueva. La primera revisión es a las 5 h, para quien sale temprano a trabajar. Solo avisa por tormentas, no por lluvia ni llovizna; si el pronóstico indica posible granizo, el aviso lo aclara. No manda nada entre las 22 y las 5.',
   consentimiento:
@@ -72,6 +75,7 @@ const CONSENTIMIENTO_LLUVIA =
 /** Los textos de hoy, sin envío automático. */
 const TEXTOS_SIN_ENVIO: TextosPorModo = Object.freeze({
   titulo: 'Avisos de tormenta: todavía no están activos',
+  resumen: 'Los avisos automáticos todavía no están activos. Podés registrar tu celular para tu ciudad y probarlo.',
   intro:
     'Los avisos automáticos de tormenta todavía no están activos. Por ahora podés registrar tu celular para una ciudad, mandarte un aviso de prueba y desactivar el registro cuando quieras.',
   consentimiento:
@@ -86,11 +90,12 @@ const TEXTOS_SIN_ENVIO: TextosPorModo = Object.freeze({
  * que las pruebas puedan pedir cualquiera de los dos sin depender del estado del módulo.
  */
 export function copyDe(envioAutomatico: boolean = ENVIO_AUTOMATICO_ACTIVO, lluvia: boolean = AVISO_LLUVIA_DISPONIBLE) {
-  const { titulo, intro, consentimiento, tituloInstalarIos } = envioAutomatico ? TEXTOS_CON_ENVIO : TEXTOS_SIN_ENVIO
+  const { titulo, resumen, intro, consentimiento, tituloInstalarIos } = envioAutomatico ? TEXTOS_CON_ENVIO : TEXTOS_SIN_ENVIO
   // El aviso de lluvia solo existe con el envío automático: sin él no hay nada que pedir.
   const conLluvia = envioAutomatico && lluvia
   return Object.freeze({
     titulo,
+    resumen,
     intro: conLluvia ? INTRO_CON_LLUVIA : intro,
     /** ¿Se muestra la casilla del aviso de lluvia? */
     lluviaDisponible: conLluvia,
@@ -104,6 +109,7 @@ export function copyDe(envioAutomatico: boolean = ENVIO_AUTOMATICO_ACTIVO, lluvi
       enlace: 'smn.gob.ar',
       despues: '.',
     }),
+    tituloDetalles: 'Cuándo avisamos',
     etiquetaCiudad: 'Ciudad',
     opcionCiudad: 'Elegí una ciudad',
     consentimiento,

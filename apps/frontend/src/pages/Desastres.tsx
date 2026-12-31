@@ -296,7 +296,7 @@ function Card({ card }: { card: DisasterCard }) {
             <h3 className="text-2xl font-semibold leading-tight mb-1" style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-foreground)' }}>
               {card.title}
             </h3>
-            <p className="text-[.63rem] font-medium tracking-widest uppercase" style={{ color: 'var(--color-primary)' }}>
+            <p className="text-xs font-medium tracking-widest uppercase" style={{ color: 'var(--color-primary)' }}>
               {card.subtitle}
             </p>
           </div>
@@ -309,7 +309,7 @@ function Card({ card }: { card: DisasterCard }) {
             <DangerScale level={card.dangerLevel} />
             <div className="mt-2">
               <span
-                className="inline-flex items-center gap-1.5 text-[.68rem] font-medium px-2.5 py-1 rounded"
+                className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded"
                 style={{ color: badge.color, background: badge.bg, border: `1px solid ${badge.border}` }}
               >
                 <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: 'currentColor' }} />
@@ -323,7 +323,7 @@ function Card({ card }: { card: DisasterCard }) {
             className="rounded-lg px-4 py-3"
             style={{ background: 'rgba(255,0,0,.04)', border: '1px solid rgba(255,107,107,.18)' }}
           >
-            <p className="text-[.63rem] font-medium tracking-widest uppercase mb-1" style={{ color: 'var(--color-warn)' }}>Acción</p>
+            <p className="text-xs font-medium tracking-widest uppercase mb-1" style={{ color: 'var(--color-warn)' }}>Acción</p>
             <p className="text-sm font-medium" style={{ color: '#fca5a5' }}>{card.action}</p>
           </div>
 
@@ -355,7 +355,7 @@ function Card({ card }: { card: DisasterCard }) {
                 href={url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[.68rem] px-3 py-1 rounded transition-colors hover:bg-sky-950"
+                className="text-xs px-3 py-1 rounded transition-colors hover:bg-sky-950"
                 style={{ color: 'var(--color-info)', border: '1px solid rgba(43,143,212,.25)' }}
               >
                 🔗 {label}
@@ -396,15 +396,14 @@ export function Desastres() {
 
         {/* Header editorial — diseño intencional, no usar PageHeader aquí */}
         <div className="mb-8 text-center">
-          <p className="text-[.62rem] font-medium tracking-[.28em] uppercase mb-4" style={{ color: 'var(--color-primary)' }}>
-            Desastres naturales mundiales
+          <p className="text-xs font-medium tracking-[.28em] uppercase mb-4" style={{ color: 'var(--color-primary)' }}>
+            Cuando la Tierra no avisa
           </p>
           <h1
             className="text-4xl sm:text-5xl font-semibold leading-tight mb-4"
             style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-foreground)' }}
           >
-            Cuando la Tierra{' '}
-            <em style={{ color: 'var(--color-primary)', fontStyle: 'italic' }}>no avisa</em>
+            Desastres naturales
           </h1>
           <p className="text-sm max-w-md mx-auto leading-relaxed" style={{ color: 'var(--color-muted-foreground)' }}>
             Diez fenómenos de impacto global. Datos históricos verificados, fuentes oficiales de seguimiento y una sola cosa que hacer.

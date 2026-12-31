@@ -2,7 +2,7 @@
  * Página 404 — portada desde la app de Replit "404 Page SKYPULSE" (FRA-168).
  * Todo está scopeado bajo .nf-station y con prefijo nf- para no chocar con la app.
  * Ajustes respecto del original: colores base tomados de los tokens de SkyPulse,
- * texto tenue con contraste >= 4.5:1 y tamaño mínimo de 0.65rem (el original usaba
+ * texto tenue con contraste >= 4.5:1 y tamaño mínimo de 0.75rem (el original usaba
  * ~0.57rem), fondos con máscara suave porque acá vive dentro del layout de la app
  * y no a pantalla completa.
  */
@@ -16,7 +16,7 @@
   --nf-amber: var(--color-primary);
   --nf-amber-soft: #e0c46a;
   --nf-signal-red: #db795d;
-  --nf-caption: 0.65rem;
+  --nf-caption: 0.75rem;
 
   position: relative;
   isolation: isolate;
@@ -235,7 +235,7 @@
   margin: 0 0 1.25rem;
   color: var(--nf-amber-soft);
   font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   letter-spacing: 0.22em;
   text-transform: uppercase;
 }

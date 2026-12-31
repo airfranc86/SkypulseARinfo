@@ -31,7 +31,20 @@ export function Alertas({ location, config }: Props) {
       <h1 className="text-2xl" style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-foreground)' }}>
         {COPY.titulo}
       </h1>
-      <div className="space-y-2">
+      <p className="text-base leading-relaxed text-[var(--color-foreground)]">{COPY.resumen}</p>
+
+      {disponibilidad.tipo === 'activar' && (
+        <ControlesAvisos avisos={avisos} nombreSugerida={sugerida?.nombre ?? null} />
+      )}
+      {disponibilidad.tipo === 'instalar-ios' && <PasosInstalarIos disponibilidad={disponibilidad} />}
+      {(disponibilidad.tipo === 'abrir-en-navegador' || disponibilidad.tipo === 'sin-soporte') && (
+        <MensajeDisponibilidad disponibilidad={disponibilidad} />
+      )}
+
+      <section aria-labelledby="avisos-detalles" className="space-y-2 border-t border-[var(--color-border)] pt-6">
+        <h2 id="avisos-detalles" className="text-base font-semibold text-[var(--color-foreground)]">
+          {COPY.tituloDetalles}
+        </h2>
         <p className="text-sm leading-relaxed text-[var(--color-muted-foreground)]">{COPY.intro}</p>
         <p className="text-sm leading-relaxed text-[var(--color-muted-foreground)]">
           {antes}{' '}
@@ -46,15 +59,7 @@ export function Alertas({ location, config }: Props) {
           </a>
           {despues}
         </p>
-      </div>
-
-      {disponibilidad.tipo === 'activar' && (
-        <ControlesAvisos avisos={avisos} nombreSugerida={sugerida?.nombre ?? null} />
-      )}
-      {disponibilidad.tipo === 'instalar-ios' && <PasosInstalarIos disponibilidad={disponibilidad} />}
-      {(disponibilidad.tipo === 'abrir-en-navegador' || disponibilidad.tipo === 'sin-soporte') && (
-        <MensajeDisponibilidad disponibilidad={disponibilidad} />
-      )}
+      </section>
     </div>
   )
 }

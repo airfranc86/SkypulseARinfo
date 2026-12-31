@@ -227,8 +227,7 @@ test('the scale bar is accessible and respects reduced motion', () => {
   assert.match(page, /aria-label=\{scaleAriaLabel\(avg\)\}/)
   assert.match(page, /aria-hidden="true"/)
   assert.match(page, /motion-reduce:transition-none/)
-  assert.ok(!/text-\[\.[0-5]\d*rem\]/.test(page), 'scale labels are too small')
-  assert.match(page, /text-\[\.65rem\]/)
+  assert.ok(!/text-\[\.\d+rem\]/.test(page), 'scale labels are too small')
 })
 
 // ── Icons follow the informative reading ─────────────────────────────────────

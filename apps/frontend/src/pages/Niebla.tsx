@@ -2,6 +2,7 @@ import { useEffect, useState, type ComponentType } from 'react'
 import { Eye, Wind, Waves, Mountain, Snowflake, Droplets, Sun, ChevronDown } from 'lucide-react'
 import { FadeContent } from '@/components/animated/FadeContent'
 import { useNiebla } from '@/hooks/useWeather'
+import { formatNumber } from '@/lib/formato'
 import { api } from '@/lib/api'
 import type { NieblaResponse } from '@/lib/api'
 import { FOG_SCALE, normalizeFogColor } from '@/lib/fogScale'
@@ -120,7 +121,7 @@ const FOG_TYPES: FogType[] = [
 const DANGER_COLORS = {
   low:    { color: '#3ecf7a', bg: 'rgba(62,207,122,.09)',  border: 'rgba(62,207,122,.25)'  },
   medium: { color: '#f0a030', bg: 'rgba(240,160,48,.09)',  border: 'rgba(240,160,48,.28)'  },
-  high:   { color: '#e05545', bg: 'rgba(224,85,69,.09)',   border: 'rgba(224,85,69,.28)'   },
+  high:   { color: '#f06b5a', bg: 'rgba(224,85,69,.09)',   border: 'rgba(224,85,69,.28)'   },
 }
 
 // ---------------------------------------------------------------------------
@@ -134,7 +135,7 @@ const DANGER_COLORS = {
 function visibilityKm(m: number | null): string {
   if (m == null) return '—'
   if (m >= 10_000) return '>10 km'
-  if (m >= 1000) return `${(m / 1000).toFixed(1)} km`
+  if (m >= 1000) return `${formatNumber(m / 1000, 1)} km`
   return `${Math.round(m)} m`
 }
 
@@ -170,7 +171,7 @@ interface SourcePillProps {
 function SourcePill({ status, source, stationName, distanceKm }: SourcePillProps) {
   const color =
     status === 'ok'    ? '#3ecf7a' :
-    status === 'error' ? '#e05545' :
+    status === 'error' ? '#f06b5a' :
     'var(--color-muted-foreground)'
 
   const isMetar = source === 'metar'
@@ -186,7 +187,7 @@ function SourcePill({ status, source, stationName, distanceKm }: SourcePillProps
         display: 'inline-flex',
         alignItems: 'center',
         gap: '5px',
-        fontSize: '11px',
+        fontSize: '12px',
         fontWeight: 500,
         color,
         background: status === 'loading'
@@ -228,7 +229,7 @@ function FogCard({ fog }: { fog: FogType }) {
       }}
     >
       {/* Icon + title row */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: '12px' }}>
         <div
           className="rounded-[10px]"
           style={{
@@ -244,7 +245,7 @@ function FogCard({ fog }: { fog: FogType }) {
         >
           <fog.Icon size={20} color={d.color} strokeWidth={1.5} />
         </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ flex: '1 1 11rem', minWidth: 0 }}>
           <h3
             style={{
               margin: 0,
@@ -271,7 +272,7 @@ function FogCard({ fog }: { fog: FogType }) {
           className="rounded-md"
           style={{
             flexShrink: 0,
-            fontSize: '10px',
+            fontSize: '12px',
             fontWeight: 600,
             color: d.color,
             background: d.bg,
@@ -301,7 +302,7 @@ function FogCard({ fog }: { fog: FogType }) {
         <span
           className="rounded-[20px]"
           style={{
-            fontSize: '11px',
+            fontSize: '12px',
             color: 'var(--color-muted-foreground)',
             background: 'rgba(255,255,255,.04)',
             border: '1px solid var(--color-border)',
@@ -313,7 +314,7 @@ function FogCard({ fog }: { fog: FogType }) {
         <span
           className="rounded-[20px]"
           style={{
-            fontSize: '11px',
+            fontSize: '12px',
             color: 'var(--color-muted-foreground)',
             background: 'rgba(255,255,255,.04)',
             border: '1px solid var(--color-border)',
@@ -375,7 +376,7 @@ function VisibilityMeter({
           style={{
             fontSize: '13px',
             fontWeight: 600,
-            color: fogColor,
+            color: 'var(--color-foreground)',
             background: `${fogColor}18`,
             border: `1px solid ${fogColor}40`,
             padding: '3px 9px',
@@ -416,7 +417,7 @@ function VisibilityMeter({
 
       {/* Scale labels — posicionadas según su valor real en la escala lineal 0–10 km,
           para que coincidan visualmente con el punto que marcan en la barra de arriba */}
-      <div style={{ position: 'relative', height: '14px', fontSize: 'clamp(9px, 2.8vw, 10px)', color: 'var(--color-muted-foreground)' }}>
+      <div style={{ position: 'relative', height: '14px', fontSize: '12px', color: 'var(--color-muted-foreground)' }}>
         {SCALE_MARKS.map(({ km, label }, i) => {
           const pct = (km / 10) * 100
           const align = i === 0 ? 'left' : i === SCALE_MARKS.length - 1 ? 'right' : 'center'
@@ -518,7 +519,7 @@ function VisibilityTimeline({
             }
             className="rounded-[20px]"
             style={{
-              fontSize: '10px',
+              fontSize: '12px',
               fontWeight: 500,
               color: hourlySource === 'taf' ? '#3ecf7a' : 'var(--color-muted-foreground)',
               background: hourlySource === 'taf' ? 'rgba(62,207,122,.08)' : 'rgba(255,255,255,.04)',
@@ -790,7 +791,7 @@ function TafExpandCard({ location }: { location: { lat: number; lon: number } })
           <span
             style={{
               display: 'block',
-              fontSize: '11px',
+              fontSize: '12px',
               fontWeight: 600,
               color: 'var(--color-muted-foreground)',
               textTransform: 'uppercase',
@@ -828,7 +829,7 @@ function TafExpandCard({ location }: { location: { lat: number; lon: number } })
           )}
           {status === 'ok' && taf && (
             <div
-              className="rounded-md px-5 py-4 overflow-x-auto text-[.82rem] leading-[1.8]"
+              className="rounded-md px-5 py-4 overflow-x-auto text-sm leading-[1.8]"
               style={{ fontFamily: 'monospace', color: '#c8e6ff', background: '#020810', border: '1px solid var(--color-border)' }}
             >
               {taf}
@@ -897,7 +898,7 @@ export function Niebla({ location }: Props) {
           <h2
             style={{
               margin: '0 0 16px',
-              fontSize: '11px',
+              fontSize: '12px',
               fontWeight: 600,
               color: 'var(--color-muted-foreground)',
               textTransform: 'uppercase',
@@ -925,16 +926,16 @@ export function Niebla({ location }: Props) {
 
           {/* Column labels — nombre + rango debajo de cada segmento */}
           <div style={{ display: 'flex', gap: '3px' }}>
-            {FOG_SCALE.map(({ label, range, color, note }) => (
+            {FOG_SCALE.map(({ label, range, note }) => (
               <div
                 key={label}
                 style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}
               >
                 <span
                   style={{
-                    fontSize: '9px',
+                    fontSize: '12px',
                     fontWeight: 700,
-                    color,
+                    color: 'var(--color-foreground)',
                     textAlign: 'center',
                     lineHeight: 1.2,
                     whiteSpace: 'nowrap',
@@ -947,7 +948,7 @@ export function Niebla({ location }: Props) {
                 </span>
                 <span
                   style={{
-                    fontSize: '8px',
+                    fontSize: '12px',
                     color: 'var(--color-muted-foreground)',
                     textAlign: 'center',
                     lineHeight: 1.2,
@@ -962,11 +963,10 @@ export function Niebla({ location }: Props) {
                 {note && (
                   <span
                     style={{
-                      fontSize: '7px',
+                      fontSize: '12px',
                       color: 'var(--color-muted-foreground)',
                       textAlign: 'center',
                       lineHeight: 1.2,
-                      opacity: 0.7,
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
                       maxWidth: '100%',
@@ -1023,7 +1023,7 @@ export function Niebla({ location }: Props) {
         <p
           style={{
             margin: 0,
-            fontSize: '11px',
+            fontSize: '12px',
             color: 'var(--color-muted-foreground)',
             textAlign: 'center',
             paddingBottom: '8px',

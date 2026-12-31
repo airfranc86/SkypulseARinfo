@@ -30,7 +30,7 @@ export function DataTable<T extends object = Record<string, unknown>>({
       style={{ borderColor: 'var(--color-border)' }}
     >
       <p
-        className="md:hidden text-[10px] text-center pt-2"
+        className="md:hidden text-xs text-center pt-2"
         style={{ color: 'var(--color-muted-foreground)' }}
       >
         ← Deslizá para ver más →

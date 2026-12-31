@@ -1,3 +1,4 @@
+import { arDateKey } from '../src/lib/dates.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { LaundryForecastResponse, SmnAlertasResponse, WeatherDashboardResponse } from '../src/lib/api.ts'
@@ -45,11 +46,11 @@ const SIN_AVISOS: SmnAlertasResponse = { alertas: [], available: true, fetched_a
 
 const ropa = (dias: object[]): LaundryForecastResponse =>
   ({ days: dias, source: 'openmeteo' }) as unknown as LaundryForecastResponse
-const dia = (sobre: object = {}) => ({ day_label: 'Sáb 10/10', label: 'Excelente', score: 92, is_best: true, ...sobre })
+const dia = (sobre: object = {}) => ({ date: '2026-10-10', label: 'Excelente', score: 92, is_best: true, ...sobre })
 
 test('with nothing in the cache there is nothing to offer', () => {
-  assert.deepEqual(datosRapidosDesde(null, null, null, AHORA), { veredicto: null, diasRopa: null })
-  assert.deepEqual(datosRapidosDesde(undefined, undefined, undefined, AHORA), { veredicto: null, diasRopa: null })
+  assert.deepEqual(datosRapidosDesde(null, null, null, AHORA), { veredicto: null, diasRopa: null, hoy: arDateKey(AHORA) })
+  assert.deepEqual(datosRapidosDesde(undefined, undefined, undefined, AHORA), { veredicto: null, diasRopa: null, hoy: arDateKey(AHORA) })
 })
 
 test('the verdict is the one the forecast page builds, measured from now', () => {
@@ -82,7 +83,7 @@ test('the drizzle hint of the forecast page is passed on', () => {
 })
 
 test('the laundry days pass through as they are', () => {
-  const dias = [dia(), dia({ day_label: 'Dom 11/10', label: 'Regular', score: 50, is_best: false })]
+  const dias = [dia(), dia({ date: '2026-10-11', label: 'Regular', score: 50, is_best: false })]
   assert.deepEqual(datosRapidosDesde(null, null, ropa(dias), AHORA).diasRopa, dias)
   assert.deepEqual(datosRapidosDesde(null, null, ropa([]), AHORA).diasRopa, [])
 })

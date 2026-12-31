@@ -45,7 +45,7 @@ const INTENSITY_COLORS: Record<IntensityLevel, string> = {
   0: 'transparent',
   1: '#5aaad8',
   2: '#f0a030',
-  3: '#e05545',
+  3: '#f06b5a',
   4: '#ff3333',
 }
 
@@ -53,7 +53,7 @@ const INTENSITY_SCALE = [
   { label: 'Sin lluvia', color: '#2d3748' },
   { label: 'Llovizna',   color: '#5aaad8' },
   { label: 'Moderada',   color: '#f0a030' },
-  { label: 'Intensa',    color: '#e05545' },
+  { label: 'Intensa',    color: '#f06b5a' },
   { label: 'Severa',     color: '#ff3333' },
 ] as const
 
@@ -67,7 +67,7 @@ function IntensityScaleBar() {
       className="rounded-xl p-4"
       style={{ background: 'var(--color-card)', border: '1px solid var(--color-border)' }}
     >
-      <p className="text-[.55rem] uppercase tracking-widest mb-3" style={{ color: 'var(--color-muted-foreground)' }}>
+      <p className="text-xs uppercase tracking-widest mb-3" style={{ color: 'var(--color-muted-foreground)' }}>
         Escala de intensidad
       </p>
       <div className="flex gap-[3px] h-[10px]">
@@ -78,7 +78,7 @@ function IntensityScaleBar() {
       <div className="flex mt-2.5">
         {INTENSITY_SCALE.map((item) => (
           <div key={item.label} className="flex-1 text-center">
-            <span className="text-[.48rem] leading-tight block" style={{ color: 'var(--color-muted-foreground)' }}>
+            <span className="text-xs leading-tight block" style={{ color: 'var(--color-muted-foreground)' }}>
               {item.label}
             </span>
           </div>
@@ -92,7 +92,7 @@ function Badge({ variant, label }: { variant: BadgeVariant; label: string }) {
   const s = BADGE_STYLES[variant]
   return (
     <span
-      className="inline-flex items-center text-[.68rem] font-medium px-2 py-0.5 rounded"
+      className="inline-flex items-center text-xs font-medium px-2 py-0.5 rounded"
       style={{ color: s.color, background: s.bg, border: `1px solid ${s.border}` }}
     >
       {label}
@@ -134,14 +134,14 @@ export function Lluvias() {
         {/* Header */}
         <div className="mb-10 text-center">
           <p
-            className="text-[.62rem] font-medium tracking-[.28em] uppercase mb-4"
+            className="text-xs font-medium tracking-[.28em] uppercase mb-4"
             style={{ color: 'var(--color-primary)' }}
           >
             Lluvias según el cielo
           </p>
-          <h1 className="sr-only">Qué lluvia esperar según las nubes</h1>
+          <h1 className="sr-only">Lluvias según las nubes</h1>
           <div aria-hidden="true" className="mb-4 flex justify-center">
-            <RainText text="Qué lluvia esperar según las nubes" fontSize="2.25rem" />
+            <RainText text="Lluvias según las nubes" fontSize="2.25rem" />
           </div>
           <p className="text-sm max-w-lg mx-auto leading-relaxed" style={{ color: 'var(--color-muted-foreground)' }}>
             Cada tipo de nube produce un tipo de lluvia distinto — o ninguna.
@@ -186,7 +186,7 @@ export function Lluvias() {
                   <th
                     key={label}
                     scope="col"
-                    className={`px-4 py-3 text-left text-[.65rem] font-medium uppercase tracking-wide ${cls}`}
+                    className={`px-4 py-3 text-left text-xs font-medium uppercase tracking-wide ${cls}`}
                     style={{ color: 'var(--color-muted-foreground)' }}
                   >
                     {label}
@@ -231,7 +231,7 @@ export function Lluvias() {
         {/* Duración y cuándo aparece — solo mobile/tablet chico, formato separado */}
         <div className="mt-5 md:hidden space-y-2">
           <p
-            className="text-[.6rem] font-medium uppercase tracking-widest px-1"
+            className="text-xs font-medium uppercase tracking-widest px-1"
             style={{ color: 'var(--color-muted-foreground)' }}
           >
             Duración y cuándo aparece cada nube
@@ -300,7 +300,7 @@ export function Lluvias() {
                   border: `1px solid ${accent}30`,
                 }}
               >
-                <p className="text-[.63rem] font-medium tracking-widest uppercase mb-2" style={{ color: accent }}>
+                <p className="text-xs font-medium tracking-widest uppercase mb-2" style={{ color: accent }}>
                   {title}
                 </p>
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--color-muted-foreground)' }}>
@@ -316,7 +316,7 @@ export function Lluvias() {
           className="mt-8 rounded-xl p-6"
           style={{ background: 'var(--color-card)', border: '1px solid var(--color-border)' }}
         >
-          <p className="text-[.63rem] font-medium tracking-widest uppercase mb-4" style={{ color: 'var(--color-primary)' }}>
+          <p className="text-xs font-medium tracking-widest uppercase mb-4" style={{ color: 'var(--color-primary)' }}>
             Regla práctica rápida
           </p>
           <div className="grid grid-cols-3 gap-4 text-center">
@@ -328,7 +328,7 @@ export function Lluvias() {
               <div key={title}>
                 <div className="text-2xl mb-2">{emoji}</div>
                 <div className="text-xs font-medium mb-1" style={{ color: 'var(--color-foreground)' }}>{title}</div>
-                <div className="text-[.72rem]" style={{ color: 'var(--color-muted-foreground)' }}>{desc}</div>
+                <div className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>{desc}</div>
               </div>
             ))}
           </div>

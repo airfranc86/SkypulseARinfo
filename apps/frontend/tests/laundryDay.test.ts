@@ -5,6 +5,7 @@ import { isQualifiedBest, laundryDayView, qualifiedBestDay } from '../src/lib/la
 import { LABEL_COLOR, type QualityLabel } from '../src/lib/qualityScale.ts'
 
 const GOLD = '#c8a84b'
+const TODAY = '2026-10-08'
 const LABELS: readonly QualityLabel[] = ['Excelente', 'Bueno', 'Regular', 'No apto']
 
 type Fixture = Parameters<typeof laundryDayView>[0] & { date: string; confidence_pct: number }
@@ -14,7 +15,6 @@ function day(over: Partial<Fixture> = {}): Fixture {
     label: 'Bueno',
     score: 60,
     is_best: false,
-    day_label: 'Sáb 10/10',
     date: '2026-10-10',
     confidence_label: 'Alta',
     confidence_pct: 90,
@@ -30,7 +30,7 @@ const BACKEND_CONFIDENCE: [number, 'Alta' | 'Media' | 'Baja'][] = [
 test('the label color always comes from the scale, best day or not, never gold', () => {
   for (const label of LABELS) {
     for (const is_best of [true, false]) {
-      const view = laundryDayView(day({ label, is_best }))
+      const view = laundryDayView(day({ label, is_best }), TODAY)
       assert.equal(view.labelColor, LABEL_COLOR[label], `${label} best=${is_best}`)
       assert.notEqual(view.labelColor.toLowerCase(), GOLD)
     }
@@ -43,7 +43,7 @@ test('an unexpected or missing label falls back to the scale color of the score'
   ]
   for (const [score, color] of cases) {
     for (const label of ['Raro', undefined, null, '', 'toString']) {
-      const view = laundryDayView(day({ label: label as never, score }))
+      const view = laundryDayView(day({ label: label as never, score }), TODAY)
       assert.equal(view.labelColor, color, `label ${String(label)} score ${score}`)
       assert.ok(!view.labelColor.includes('undefined'))
     }
@@ -51,16 +51,16 @@ test('an unexpected or missing label falls back to the scale color of the score'
 })
 
 test('"Mejor día" shows only for the best day when it is Excelente or Bueno', () => {
-  assert.equal(laundryDayView(day({ label: 'Excelente', is_best: true })).showBestBadge, true)
-  assert.equal(laundryDayView(day({ label: 'Bueno', is_best: true })).showBestBadge, true)
-  assert.equal(laundryDayView(day({ label: 'Regular', is_best: true })).showBestBadge, false)
-  assert.equal(laundryDayView(day({ label: 'No apto', is_best: true })).showBestBadge, false)
-  assert.equal(laundryDayView(day({ label: 'Excelente', is_best: false })).showBestBadge, false)
+  assert.equal(laundryDayView(day({ label: 'Excelente', is_best: true }), TODAY).showBestBadge, true)
+  assert.equal(laundryDayView(day({ label: 'Bueno', is_best: true }), TODAY).showBestBadge, true)
+  assert.equal(laundryDayView(day({ label: 'Regular', is_best: true }), TODAY).showBestBadge, false)
+  assert.equal(laundryDayView(day({ label: 'No apto', is_best: true }), TODAY).showBestBadge, false)
+  assert.equal(laundryDayView(day({ label: 'Excelente', is_best: false }), TODAY).showBestBadge, false)
 })
 
 test('an unexpected label judges the best-day floor by the score too', () => {
-  assert.equal(laundryDayView(day({ label: 'Raro' as never, score: 80, is_best: true })).showBestBadge, true)
-  assert.equal(laundryDayView(day({ label: 'Raro' as never, score: 20, is_best: true })).showBestBadge, false)
+  assert.equal(laundryDayView(day({ label: 'Raro' as never, score: 80, is_best: true }), TODAY).showBestBadge, true)
+  assert.equal(laundryDayView(day({ label: 'Raro' as never, score: 20, is_best: true }), TODAY).showBestBadge, false)
 })
 
 test('isQualifiedBest: needs is_best and Excelente or Bueno', () => {
@@ -72,40 +72,40 @@ test('isQualifiedBest: needs is_best and Excelente or Bueno', () => {
 })
 
 test('qualifiedBestDay: the backend best day when it reaches Bueno, none otherwise', () => {
-  const good = [day({ date: 'a', label: 'Regular' }), day({ date: 'b', label: 'Bueno', is_best: true })]
-  assert.equal(qualifiedBestDay(good)?.date, 'b')
+  const good = [day({ date: '2026-10-10', label: 'Regular' }), day({ date: '2026-10-11', label: 'Bueno', is_best: true })]
+  assert.equal(qualifiedBestDay(good)?.date, '2026-10-11')
 
-  const weak = [day({ date: 'a', label: 'No apto' }), day({ date: 'b', label: 'Regular', is_best: true })]
+  const weak = [day({ date: '2026-10-10', label: 'No apto' }), day({ date: '2026-10-11', label: 'Regular', is_best: true })]
   assert.equal(qualifiedBestDay(weak), null)
-  assert.ok(weak.every((d) => !laundryDayView(d).showBestBadge), 'nobody is marked')
+  assert.ok(weak.every((d) => !laundryDayView(d, TODAY).showBestBadge), 'nobody is marked')
 
   assert.equal(qualifiedBestDay([day(), day()]), null)
   assert.equal(qualifiedBestDay([]), null)
 })
 
 test('two days flagged is_best: the first one wins', () => {
-  const days = [day({ date: 'a', label: 'Bueno', is_best: true }), day({ date: 'b', label: 'Excelente', is_best: true })]
-  assert.equal(qualifiedBestDay(days)?.date, 'a')
+  const days = [day({ date: '2026-10-10', label: 'Bueno', is_best: true }), day({ date: '2026-10-11', label: 'Excelente', is_best: true })]
+  assert.equal(qualifiedBestDay(days)?.date, '2026-10-10')
 })
 
 test('a tie in score: only the day the backend flagged (the first) is marked', () => {
   const days = [
-    day({ date: 'a', label: 'Bueno', score: 70, is_best: true }),
-    day({ date: 'b', label: 'Bueno', score: 70 }),
+    day({ date: '2026-10-10', label: 'Bueno', score: 70, is_best: true }),
+    day({ date: '2026-10-11', label: 'Bueno', score: 70 }),
   ]
-  assert.equal(qualifiedBestDay(days)?.date, 'a')
-  assert.deepEqual(days.map((d) => laundryDayView(d).showBestBadge), [true, false])
+  assert.equal(qualifiedBestDay(days)?.date, '2026-10-10')
+  assert.deepEqual(days.map((d) => laundryDayView(d, TODAY).showBestBadge), [true, false])
 })
 
 test('car wash days (same shape) get the same floor: a Regular best day gets no star, no hero, no bar label', () => {
   const days = [
-    { date: 'a', label: 'No apto' as const, score: 10, is_best: false },
-    { date: 'b', label: 'Regular' as const, score: 45, is_best: true },
+    { date: '2026-10-10', label: 'No apto' as const, score: 10, is_best: false },
+    { date: '2026-10-11', label: 'Regular' as const, score: 45, is_best: true },
   ]
   assert.equal(qualifiedBestDay(days), null)
   assert.equal(qualifiedBestDay(days)?.label ?? '', '')
   assert.ok(days.every((d) => !isQualifiedBest(d)))
-  const good = [{ date: 'a', label: 'Excelente' as const, score: 88, is_best: true }]
+  const good = [{ date: '2026-10-10', label: 'Excelente' as const, score: 88, is_best: true }]
   assert.equal(qualifiedBestDay(good)?.label, 'Excelente')
 })
 
@@ -113,32 +113,32 @@ test('confidence: "Confianza media" for the days the backend rates Media, also o
   for (const [pct, conf] of BACKEND_CONFIDENCE) {
     const expected = conf === 'Media' ? 'Confianza media' : null
     const common = { confidence_pct: pct, confidence_label: conf }
-    assert.equal(laundryDayView(day(common)).confidenceText, expected, `pct ${pct}`)
-    assert.equal(laundryDayView(day({ ...common, label: 'Excelente', is_best: true })).confidenceText, expected, `best pct ${pct}`)
+    assert.equal(laundryDayView(day(common), TODAY).confidenceText, expected, `pct ${pct}`)
+    assert.equal(laundryDayView(day({ ...common, label: 'Excelente', is_best: true }), TODAY).confidenceText, expected, `best pct ${pct}`)
   }
 })
 
 test('the backend curve never reaches "Baja", so no low-confidence text shows today', () => {
   for (const [pct, conf] of BACKEND_CONFIDENCE) {
-    const text = laundryDayView(day({ confidence_pct: pct, confidence_label: conf })).confidenceText
+    const text = laundryDayView(day({ confidence_pct: pct, confidence_label: conf }), TODAY).confidenceText
     assert.ok(text === null || !/baja/i.test(text))
   }
   // The text comes from the backend label, not from a percentage cutoff in the card.
-  assert.equal(laundryDayView(day({ confidence_pct: 60, confidence_label: 'Alta' })).confidenceText, null)
+  assert.equal(laundryDayView(day({ confidence_pct: 60, confidence_label: 'Alta' }), TODAY).confidenceText, null)
 })
 
 test('if the backend ever rates a day "Baja", it says so instead of staying silent', () => {
-  assert.equal(laundryDayView(day({ confidence_label: 'Baja' })).confidenceText, 'Confianza baja')
+  assert.equal(laundryDayView(day({ confidence_label: 'Baja' }), TODAY).confidenceText, 'Confianza baja')
   assert.equal(
-    laundryDayView(day({ confidence_label: 'Baja', label: 'Excelente', is_best: true })).confidenceText,
+    laundryDayView(day({ confidence_label: 'Baja', label: 'Excelente', is_best: true }), TODAY).confidenceText,
     'Confianza baja',
   )
 })
 
-test('the day is written once: the readable day_label, with no ISO date next to it', () => {
-  const view = laundryDayView(day())
-  assert.equal(view.dayText, 'Sáb 10/10')
-  assert.ok(!view.dayText.includes('2026-10-10'))
+test('the day is written once: as in Previsión, with no ISO date next to it', () => {
+  const view = laundryDayView(day(), TODAY)
+  assert.equal(view.dayText, 'Sáb 10 oct')
+  assert.equal(laundryDayView(day(), '2026-10-10').dayText, 'Hoy 10 oct')
 })
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8')

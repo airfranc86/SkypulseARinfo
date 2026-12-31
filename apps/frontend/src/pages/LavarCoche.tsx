@@ -1,6 +1,9 @@
 import { Car } from 'lucide-react'
 import { useLavarCoche } from '@/hooks/useWeather'
+import { useMinuteClock } from '@/hooks/useMinuteClock'
 import type { LocationState } from '@/hooks/useLocation'
+import { arDateKey, dayText } from '@/lib/dates'
+import { formatNumber } from '@/lib/formato'
 import type { CarWashDay } from '@/lib/api'
 import { LABEL_COLOR, resolveLabel, type QualityLabel } from '@/lib/qualityScale'
 import { isQualifiedBest, qualifiedBestDay } from '@/lib/laundryDay'
@@ -33,7 +36,7 @@ function scoreInfo(label: QualityLabel, score: number): ScoreInfo {
 // DayRow
 // ---------------------------------------------------------------------------
 
-function DayRow({ day }: { day: CarWashDay }) {
+function DayRow({ day, today }: { day: CarWashDay; today: string }) {
   const label = resolveLabel(day)
   const barColor = LABEL_COLOR[label]
   const info = scoreInfo(label, day.score)
@@ -50,10 +53,10 @@ function DayRow({ day }: { day: CarWashDay }) {
       <div className="w-24 shrink-0">
         <div className="flex items-center flex-wrap gap-x-1">
           <span
-            className="text-sm font-medium capitalize"
+            className="text-sm font-medium"
             style={{ color: 'var(--color-foreground)' }}
           >
-            {day.day_label}
+            {dayText(day.date, today)}
             {isBest && (
               <span className="ml-1" style={{ color: 'var(--color-watch)' }} title="Mejor día">★</span>
             )}
@@ -69,9 +72,6 @@ function DayRow({ day }: { day: CarWashDay }) {
             {label}
           </span>
         </div>
-        <p className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
-          {day.date}
-        </p>
       </div>
 
       {/* Score bar + headline + condiciones */}
@@ -107,17 +107,17 @@ function DayRow({ day }: { day: CarWashDay }) {
         </div>
         <div className="flex gap-2 mt-1 flex-wrap">
           <span className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
-            🌡 {day.temp_max_c.toFixed(0)}°
+            🌡 {formatNumber(day.temp_max_c)}°
           </span>
           <span className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
             💧 {Math.round(day.humidity)}%
           </span>
           <span className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
-            💨 hasta {day.wind_speed_kmh.toFixed(0)} km/h
+            💨 hasta {formatNumber(day.wind_speed_kmh)} km/h
           </span>
           {day.precip_mm > 0 && (
             <span className="text-xs" style={{ color: 'var(--color-info)' }}>
-              🌧 {day.precip_mm.toFixed(1).replace('.', ',')} mm
+              🌧 {formatNumber(day.precip_mm, 1)} mm
             </span>
           )}
         </div>
@@ -141,6 +141,7 @@ function DayRow({ day }: { day: CarWashDay }) {
 // ---------------------------------------------------------------------------
 
 export function LavarCoche({ location }: Props) {
+  const today = arDateKey(useMinuteClock())
   const { data, isFetching, error, refetch, failureCount, failureReason } = useLavarCoche(location?.lat ?? null, location?.lon ?? null)
 
   // While the cold-start retries run there is a waiting notice instead of an error; during
@@ -192,7 +193,7 @@ export function LavarCoche({ location }: Props) {
                 </div>
                 <div>
                   <p className="text-sm font-bold leading-tight" style={{ color: bestColor }}>
-                    {bestDay.day_label} — mejor oportunidad
+                    {dayText(bestDay.date, today)} — mejor oportunidad
                   </p>
                   <p className="text-xs mt-1" style={{ color: 'var(--color-muted-foreground)' }}>
                     {bestDay.headline}
@@ -207,7 +208,7 @@ export function LavarCoche({ location }: Props) {
             {/* Lista de días */}
             <div className="space-y-3">
               {data.days.map((day) => (
-                <DayRow key={day.date} day={day} />
+                <DayRow key={day.date} day={day} today={today} />
               ))}
             </div>
             <MadrugadaNote />

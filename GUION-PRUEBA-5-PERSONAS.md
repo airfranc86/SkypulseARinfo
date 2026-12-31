@@ -1,5 +1,7 @@
 # Guion de prueba con 5 personas
 
+> **Estado:** no se hizo. Se canceló el 31/12/2026 por falta de participantes; el guion queda por si más adelante hay gente disponible.
+
 Objetivo: saber si una persona común, con su celular y sin ayuda, encuentra tres respuestas en SkyPulse. Dura unos 15 minutos por persona.
 
 ## Antes de empezar
