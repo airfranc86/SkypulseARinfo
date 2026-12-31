@@ -15,8 +15,8 @@ from app.core.params import SOURCE_OPENMETEO_FORECAST
 from app.schemas.tools import CarWashDay, HourlyScore, ToolResult
 from app.services import calculators
 from app.services.hourly_slots import upcoming_slots
-from app.services.openmeteo import HourlyForecastExt
-from app.services.tools_builder import conditions_now, daily_aggregates, outlook, slot_scores
+from app.services.openmeteo import HourlyForecastExt, MultiModelDailyData
+from app.services.tools_builder import conditions_now, daily_aggregates, outlook, slot_scores, with_consensus_temps
 
 # Lluvia esperada para tender (próximas ~6 h) y para hacer deporte (próximas ~12 h).
 _TENDER_OUTLOOK_HOURS = 6
@@ -150,7 +150,7 @@ def tender_ropa(om: HourlyForecastExt, now: datetime) -> ToolResult:
 
 
 def hacer_deporte(om: HourlyForecastExt, now: datetime) -> ToolResult:
-    """Aptitud para hacer deporte: temperatura, humedad y viento de ahora; lluvia, CAPE y tormenta de las próximas ~12 h;
+    """Aptitud para hacer deporte: temperatura, humedad, viento y UV de ahora; lluvia, CAPE y tormenta de las próximas ~12 h;
     una franja de 3 h por cada puntaje de la tira."""
     current = conditions_now(om, now)
     ahead = outlook(om, now, hours=_SPORT_OUTLOOK_HOURS)
@@ -162,14 +162,17 @@ def hacer_deporte(om: HourlyForecastExt, now: datetime) -> ToolResult:
         wind_speed_kmh=current.wind_speed_kmh,
         weather_code=ahead.storm_code,
         cape_j_kg=ahead.cape_j_kg,
+        uv_index=current.uv_index,
     )
 
-    def _score_fn(t, h, w, p, weather_code=None, cape_j_kg=None):
-        return calculators.score_hacer_deporte(t, h, p, w, weather_code=weather_code, cape_j_kg=cape_j_kg)
+    def _score_fn(t, h, w, p, weather_code=None, cape_j_kg=None, uv_index=None):
+        return calculators.score_hacer_deporte(
+            t, h, p, w, weather_code=weather_code, cape_j_kg=cape_j_kg, uv_index=uv_index
+        )
 
     # 12 franjas de 3 h (~36 h, suficiente para tomar la mejor "hora" del día)
     slots = upcoming_slots(om, now, limit=_SPORT_SLOTS, grace_s=_SLOT_GRACE_S)
-    hourly_scores = mark_best(slot_scores(slots, _score_fn))
+    hourly_scores = mark_best(slot_scores(slots, _score_fn, with_uv=True))
     best_window = best_hour_label(hourly_scores, min_score=40)
 
     return ToolResult(
@@ -185,15 +188,17 @@ def hacer_deporte(om: HourlyForecastExt, now: datetime) -> ToolResult:
         humidity=current.humidity,
         wind_speed=current.wind_speed_kmh,
         precip=ahead.precip_mm,
+        feels_like=current_result.feels_like,
+        uv_index=current.uv_index,
         source=SOURCE_OPENMETEO_FORECAST,
     )
 
 
-def lavar_coche_dias(om: HourlyForecastExt) -> list[CarWashDay]:
+def lavar_coche_dias(om: HourlyForecastExt, daily_multi: MultiModelDailyData | None = None) -> list[CarWashDay]:
     """Los próximos 5 días para lavar el auto (agregando por día las horas de la serie), con el mejor marcado. Vacío si la
-    serie no tiene días."""
+    serie no tiene días. Con `daily_multi`, la máxima y la mínima son las de Previsión."""
     days_result: list[CarWashDay] = []
-    for d in daily_aggregates(om, days=_CAR_WASH_DAYS):
+    for d in with_consensus_temps(daily_aggregates(om, days=_CAR_WASH_DAYS), daily_multi):
         result = calculators.score_lavar_coche(
             temp_max_c=d.temp_max_c,
             precip_mm=d.precip_sum_mm,

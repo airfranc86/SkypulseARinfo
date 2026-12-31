@@ -9,20 +9,22 @@ https://api.windy.com/point-forecast/pricing).
   las próximas horas (lluvia acumulada, CAPE máximo, primer código de tormenta).
 - `slot_scores`: el puntaje de cada franja de 3 h de la tira.
 - `daily_aggregates`: un día por fecha local a partir de las horas, para los pronósticos de varios días.
-  Los totales salen de la misma serie de la tira (`hourly_series.py`) y pueden diferir del consenso de dos
-  modelos de las tarjetas de 7 días de Previsión.
+  Los totales salen de la misma serie de la tira (`hourly_series.py`).
+- `with_consensus_temps`: pone la máxima y la mínima del consenso de dos modelos, las de las tarjetas de
+  7 días de Previsión, para que un mismo día no muestre dos temperaturas.
 """
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Callable, TypeVar
 
 from app.schemas.tools import HourlyScore, ToolResult
 from app.services.calculators import is_storm_wmo_code
+from app.services.daily_anchor import consensus_temps
 from app.services.hourly_slots import Slot, at, nearest_hour_index, next_hour_index
-from app.services.openmeteo import HourlyForecastExt
+from app.services.openmeteo import HourlyForecastExt, MultiModelDailyData
 from app.utils.geo import degrees_to_cardinal_es
 
 ScoreFn = Callable[..., ToolResult]
@@ -36,6 +38,7 @@ class NowConditions:
     temp_c: float | None
     humidity: float | None
     wind_speed_kmh: float | None
+    uv_index: float | None = None
 
 
 @dataclass(frozen=True)
@@ -75,6 +78,7 @@ def conditions_now(om: HourlyForecastExt, now: datetime) -> NowConditions:
         temp_c=at(om.temps_c, index),
         humidity=at(om.humidities, index),
         wind_speed_kmh=at(om.wind_speeds, index),
+        uv_index=at(om.uv_indexes, index),
     )
 
 
@@ -100,9 +104,9 @@ def outlook(om: HourlyForecastExt, now: datetime, hours: int) -> Outlook:
 # Tira de franjas
 # ---------------------------------------------------------------------------
 
-def slot_scores(slots: list[Slot], score_fn: ScoreFn) -> list[HourlyScore]:
+def slot_scores(slots: list[Slot], score_fn: ScoreFn, *, with_uv: bool = False) -> list[HourlyScore]:
     """El puntaje de cada franja con sus propias condiciones (`score_fn(temp, humedad, viento, lluvia,
-    weather_code=…, cape_j_kg=…)`)."""
+    weather_code=…, cape_j_kg=…)`). Con `with_uv` también recibe `uv_index=…` (solo lo usa deporte)."""
     return [
         HourlyScore(
             timestamp=s.timestamp,
@@ -110,6 +114,7 @@ def slot_scores(slots: list[Slot], score_fn: ScoreFn) -> list[HourlyScore]:
             score=score_fn(
                 s.temp_c, s.humidity, s.wind_speed_kmh, s.precip_mm,
                 weather_code=s.weather_code, cape_j_kg=s.cape_j_kg,
+                **({"uv_index": s.uv_index} if with_uv else {}),
             ).score,
             is_best=False,
         )
@@ -138,6 +143,24 @@ def _mean_direction(degrees: list[float]) -> str | None:
     sin_sum = sum(math.sin(math.radians(d)) for d in degrees)
     cos_sum = sum(math.cos(math.radians(d)) for d in degrees)
     return degrees_to_cardinal_es(math.degrees(math.atan2(sin_sum, cos_sum)) % 360)
+
+
+def with_consensus_temps(
+    aggregates: list[DayAggregate], daily_multi: MultiModelDailyData | None
+) -> list[DayAggregate]:
+    """Los mismos días con la máxima y la mínima que muestra Previsión (promedio de GFS y ECMWF).
+
+    Un día que el consenso no trae conserva la temperatura de la serie horaria.
+    """
+    adjusted: list[DayAggregate] = []
+    for day in aggregates:
+        temp_max, temp_min = consensus_temps(daily_multi, day.date)
+        adjusted.append(replace(
+            day,
+            temp_max_c=day.temp_max_c if temp_max is None else float(temp_max),
+            temp_min_c=day.temp_min_c if temp_min is None else float(temp_min),
+        ))
+    return adjusted
 
 
 def daily_aggregates(om: HourlyForecastExt, days: int) -> list[DayAggregate]:

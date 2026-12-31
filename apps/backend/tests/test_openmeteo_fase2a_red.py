@@ -11,11 +11,11 @@ def test_daily_ext_interface_red():
 
 def test_hourly_ext_interface_red():
     from app.services.openmeteo import get_hourly_forecast_ext, _HOURLY_FIELDS
-    assert len(_HOURLY_FIELDS) == 11
+    assert len(_HOURLY_FIELDS) == 14
 
 def test_ecmwf_hourly_interface_red():
     from app.services.openmeteo import get_hourly_forecast_ecmwf, _ECMWF_HOURLY_FIELDS
-    assert len(_ECMWF_HOURLY_FIELDS) == 5
+    assert len(_ECMWF_HOURLY_FIELDS) == 6
 
 def test_niebla_combined_interface_red():
     from app.services.openmeteo import get_visibility_forecast, _fetch_niebla_combined

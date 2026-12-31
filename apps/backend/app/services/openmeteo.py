@@ -425,6 +425,7 @@ class HourlyForecastExt:
     humidities: list[float | None] = field(default_factory=list)       # % a 2 m
     cloud_covers: list[float | None] = field(default_factory=list)     # % de nubosidad total
     wind_dirs_deg: list[float | None] = field(default_factory=list)    # de dónde sopla, en grados
+    uv_indexes: list[float | None] = field(default_factory=list)       # índice UV de la hora
     elevation_m: float | None = None                                   # altitud del punto (cota de nieve)
     # Hora UTC real del pedido a Open-Meteo. None en las copias guardadas antes de este campo.
     fetched_at: datetime | None = None
@@ -540,6 +541,7 @@ def _parse_hourly_payload(data: dict) -> HourlyForecastExt:
         humidities=[parse_float(v) for v in hourly.get("relative_humidity_2m", [])],
         cloud_covers=[parse_float(v) for v in hourly.get("cloud_cover", [])],
         wind_dirs_deg=[parse_float(v) for v in hourly.get("wind_direction_10m", [])],
+        uv_indexes=[parse_float(v) for v in hourly.get("uv_index", [])],
         elevation_m=parse_float(data.get("elevation")),
         fetched_at=datetime.now(timezone.utc),
     )
@@ -565,6 +567,7 @@ _HOURLY_FIELDS = (
     "relative_humidity_2m",
     "cloud_cover",
     "wind_direction_10m",
+    "uv_index",
 )
 
 
@@ -728,7 +731,7 @@ def merge_hourly_ecmwf(
     # Listas nuevas también para lo que no se superpone: ningún alias con las entradas.
     for name in (
         "timestamps", "hour_labels", "dates", "temps_c", "precip_probs", "is_day",
-        "freezing_level_heights_m", "temps_850_c", "humidities", "cloud_covers",
+        "freezing_level_heights_m", "temps_850_c", "humidities", "cloud_covers", "uv_indexes",
     ):
         updates[name] = list(getattr(base, name))
     updates["fetched_at"] = oldest_forecast_fetched_at(

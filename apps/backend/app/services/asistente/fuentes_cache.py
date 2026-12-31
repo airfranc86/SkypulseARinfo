@@ -12,8 +12,8 @@ De dónde sale cada número, para que coincida con lo que el usuario ve en la p�
   acá no se lee: es un pedido; la diferencia es chica y solo cerca de un aeropuerto.)
 - `horas` y `dias`: la serie del dashboard, best_match de 7 días con los campos que lidera ECMWF superpuestos
   (`merge_hourly_ecmwf`) y su misma red de seguridad: sin ECMWF en caché, o si la mezcla falla, se usa best_match solo.
-  Los `dias` son agregados de esa serie horaria; las tarjetas de 7 días de Previsión usan el consenso de dos modelos, así
-  que sus máximas, mínimas y lluvia pueden diferir (ya lo documenta `tools_builder.py`).
+  Los `dias` son agregados de esa serie horaria, con la máxima y la mínima del consenso de dos modelos (las de las tarjetas
+  de 7 días de Previsión) si está en caché; la lluvia del día sí puede diferir de esas tarjetas.
 - `cota_nieve`: la temperatura de `ahora`, la de 850 hPa y la altitud del punto de la serie (sin altitud no se inventa una).
 - `avisos`: el feed del SMN en memoria; `None` = no verificado ("no sé"), `()` = verificado y sin avisos.
 
@@ -58,6 +58,7 @@ from app.services.openmeteo import (
     peek_current,
     peek_hourly_forecast_ecmwf,
     peek_hourly_forecast_ext,
+    peek_multi_model_daily,
     peek_niebla,
 )
 from app.services.reportes_aeronauticos import (
@@ -69,7 +70,7 @@ from app.services.reportes_aeronauticos import (
 )
 from app.services.smn_alertas import peek_smn_alertas
 from app.services.taf_decoded import taf_vigente
-from app.services.tools_builder import NowConditions, conditions_now, daily_aggregates
+from app.services.tools_builder import NowConditions, conditions_now, daily_aggregates, with_consensus_temps
 
 logger = logging.getLogger(__name__)
 
@@ -171,16 +172,19 @@ class FuentesDeCache:
 
         if "ahora" in pedidos and ahora is not None:
             campos["ahora"] = ahora
+        # La máxima y la mínima de los días son las de las tarjetas de Previsión, si ese pedido está en caché.
+        con_dias = serie is not None and bool(pedidos & {"dias", "herramienta:lavar_auto"})
+        consenso = peek_multi_model_daily(lat, lon) if con_dias else None
         if serie is not None:
             if "horas" in pedidos:
                 campos["franjas"] = tuple(upcoming_slots(serie, ahora_utc, limit=_FRANJAS))
             if "dias" in pedidos:
-                campos["dias"] = tuple(daily_aggregates(serie, days=_DIAS))
+                campos["dias"] = tuple(with_consensus_temps(daily_aggregates(serie, days=_DIAS), consenso))
         if "cota_nieve" in pedidos:
             campos["cota_nieve"] = _cota_de_nieve(ahora, serie, ahora_utc)
         if "avisos" in pedidos:
             campos["avisos"] = _avisos(lat, lon, ahora_utc)
-        herramientas_armadas = armar_herramientas(serie, ahora_utc, pedidos)
+        herramientas_armadas = armar_herramientas(serie, ahora_utc, pedidos, consenso)
         if herramientas_armadas:
             campos["herramientas"] = herramientas_armadas
         if "niebla" in pedidos:
@@ -196,6 +200,7 @@ class FuentesDeCache:
         usados = [
             serie.fetched_at if serie is not None else None,
             actual.fetched_at if actual is not None else None,
+            *(modelo.fetched_at for modelo in (consenso.models.values() if consenso is not None else ())),
         ]
         campos["generado_en"] = oldest_forecast_fetched_at(*usados)
         return Fuentes(**campos)

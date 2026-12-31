@@ -112,6 +112,18 @@ def smn_enabled(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_daily_consensus_for_tools(monkeypatch):
+    """Ropa y auto piden también el consenso diario (la máxima de Previsión): acá no hay, y ninguna prueba sale a la red.
+
+    Las pruebas que lo necesitan lo reemplazan en `app.routers.tools.get_multi_model_daily`.
+    """
+    async def none(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr("app.routers.tools.get_multi_model_daily", none)
+
+
+@pytest.fixture(autouse=True)
 def clear_openmeteo_caches():
     """Limpia los tres buckets de caché de Open-Meteo antes y después de cada test."""
     import app.services.openmeteo as om_module

@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 from app.core.params import SOURCE_OPENMETEO_FORECAST
 from app.schemas.tools import CarWashDay, ToolResult
 from app.services import herramientas
-from app.services.openmeteo import HourlyForecastExt
+from app.services.openmeteo import HourlyForecastExt, MultiModelDailyData
 
 _AR = timezone(timedelta(hours=-3))  # Argentina no tiene horario de verano; el mismo huso que usa `regla.py`
 
@@ -39,14 +39,16 @@ def _motivo_del_dia(dia: CarWashDay) -> str:
     return f"Máxima de {round(dia.temp_max_c)} grados, {lluvia} y viento de hasta {round(dia.wind_speed_kmh)} km/h."
 
 
-def lavar_auto(serie: HourlyForecastExt, ahora_utc: datetime) -> ToolResult | None:
+def lavar_auto(
+    serie: HourlyForecastExt, ahora_utc: datetime, consenso: MultiModelDailyData | None = None,
+) -> ToolResult | None:
     """El puntaje de lavar el auto HOY, con el mejor día de los que siguen si es otro.
 
     La página de lavar el auto muestra cinco días (no hay un "hoy"); Mora responde por hoy: el día argentino de `ahora_utc`.
     Si la serie no lo tiene (una copia vieja que ya pasó de largo) no se inventa: `None`.
     """
     hoy = ahora_utc.astimezone(_AR).date().isoformat()
-    dias = [d for d in herramientas.lavar_coche_dias(serie) if d.date >= hoy]  # la copia puede arrancar ayer
+    dias = [d for d in herramientas.lavar_coche_dias(serie, consenso) if d.date >= hoy]  # la copia puede arrancar ayer
     if not dias or dias[0].date != hoy:
         return None
     actual = dias[0]
@@ -69,6 +71,7 @@ def lavar_auto(serie: HourlyForecastExt, ahora_utc: datetime) -> ToolResult | No
 
 def armar_herramientas(
     serie: HourlyForecastExt | None, ahora_utc: datetime, pedidos: set[str] | frozenset[str],
+    consenso: MultiModelDailyData | None = None,
 ) -> dict[str, ToolResult]:
     """Las herramientas pedidas (por clave: `tender`, `deporte`, `lavar_auto`) que se pueden armar con esta serie."""
     if not serie_utilizable(serie, ahora_utc):
@@ -80,5 +83,5 @@ def armar_herramientas(
     if "herramienta:deporte" in pedidos:
         armadas["deporte"] = herramientas.hacer_deporte(serie, ahora_utc)
     if "herramienta:lavar_auto" in pedidos:
-        armadas["lavar_auto"] = lavar_auto(serie, ahora_utc)
+        armadas["lavar_auto"] = lavar_auto(serie, ahora_utc, consenso)
     return {clave: resultado for clave, resultado in armadas.items() if resultado is not None}

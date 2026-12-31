@@ -300,6 +300,19 @@ def _values_at(data: DailyForecastDataExt, date_str: str) -> _ModelDay:
     )
 
 
+def consensus_temps(
+    daily_multi: MultiModelDailyData | None, date_str: str
+) -> tuple[int | None, int | None]:
+    """Max and min of `date_str` as the 7-day card shows them: the mean of the available models.
+
+    (None, None) without a consensus or when no model has that date.
+    """
+    if daily_multi is None or not daily_multi.models:
+        return None, None
+    averaged = [_values_at(data, date_str) for data in select_models(daily_multi.models, "consensus").averaged]
+    return mean_temp(day.temp_max for day in averaged), mean_temp(day.temp_min for day in averaged)
+
+
 def _round1(value: float | None) -> float | None:
     return None if value is None else round(value, 1)
 

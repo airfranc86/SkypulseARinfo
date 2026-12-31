@@ -51,6 +51,8 @@ class Slot:
     # código de tormenta (no los máximos de la franja, que pueden venir de horas distintas); False si
     # hay horas con ambos datos y ninguna lo cumple; None si ninguna hora trae los dos datos.
     hail_favorable: bool | None = None
+    # El índice UV más alto de las 3 h.
+    uv_index: float | None = None
 
 
 def window(values: list[_T | None], index: int) -> list[_T]:
@@ -101,6 +103,7 @@ def three_hour_slots(om: HourlyForecastExt) -> list[Slot]:
         codes = window(om.weather_codes, i)
         gusts = window(om.wind_gusts_kmh, i)
         capes = window(om.cape_j_kg, i)
+        uvs = window(om.uv_indexes, i)
         worst_hour = worst_code_index(om.weather_codes, i)
         slots.append(
             Slot(
@@ -121,6 +124,7 @@ def three_hour_slots(om: HourlyForecastExt) -> list[Slot]:
                 cloud_cover=at(om.cloud_covers, i),
                 weather_cloud_cover=at(om.cloud_covers, worst_hour) if worst_hour is not None else None,
                 hail_favorable=hail_favorable_for_window(om.cape_j_kg, om.weather_codes, i),
+                uv_index=max(uvs) if uvs else None,
             )
         )
     return slots
