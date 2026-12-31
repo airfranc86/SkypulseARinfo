@@ -80,7 +80,7 @@ class TestTenderRopa:
         assert data["headline"]
         assert data["reason"]
         assert isinstance(data["hourly"], list)
-        assert len(data["hourly"]) == 24
+        assert len(data["hourly"]) == 18  # 72 h sin las dos franjas de cada madrugada
 
     @pytest.mark.asyncio
     @pytest.mark.integration
@@ -449,7 +449,7 @@ class TestHacerDeporte:
         assert data["score"] >= 0
         assert data["label"] in ("Excelente", "Bueno", "Regular", "No apto")
         assert isinstance(data["hourly"], list)
-        assert len(data["hourly"]) == 12
+        assert len(data["hourly"]) in (8, 9, 10)  # 36 h sin la madrugada: según la hora entran una o dos
         assert data["source"] == "openmeteo"
 
     @pytest.mark.asyncio
@@ -585,7 +585,7 @@ class TestLavarCoche:
             response = await async_client.get("/api/tools/lavar-coche?lat=-34.6&lon=-58.4")
 
         day = response.json()["days"][0]
-        assert day["precip_mm"] == pytest.approx(24.0)
+        assert day["precip_mm"] == pytest.approx(17.0)  # de 6 a 23 h: la madrugada no cuenta
         assert day["label"] in ("Regular", "No apto")
 
     @pytest.mark.asyncio

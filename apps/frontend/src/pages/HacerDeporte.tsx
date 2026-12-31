@@ -2,6 +2,7 @@ import { useHacerDeporte, useWeatherDashboard } from '@/hooks/useWeather'
 import type { LocationState } from '@/hooks/useLocation'
 import { SportBlock } from '@/components/clima/SportBlock'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { MadrugadaNote } from '@/components/ui/MadrugadaNote'
 import { ColdStartNotice, LoadError } from '@/components/ui/LoadError'
 import { isWaitingForColdStart } from '@/lib/loadError'
 import { WeatherIcon } from '@/components/ui/WeatherIcon'
@@ -37,12 +38,15 @@ export function HacerDeporte({ location }: Props) {
       {waitingColdStart && <ColdStartNotice />}
       {showError && <LoadError error={error} onRetry={() => { void refetch() }} />}
       {data && (
-        <SportBlock
-          lat={lat}
-          lon={lon}
-          current={dash?.current ?? null}
-          hourlyEntries={dash?.hourly.entries.slice(0, 12)}
-        />
+        <div className="space-y-3">
+          <SportBlock
+            lat={lat}
+            lon={lon}
+            current={dash?.current ?? null}
+            hourlyEntries={dash?.hourly.entries.slice(0, 12)}
+          />
+          <MadrugadaNote />
+        </div>
       )}
     </div>
   )

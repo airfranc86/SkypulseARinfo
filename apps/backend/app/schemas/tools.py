@@ -23,6 +23,8 @@ class ToolResult(BaseModel):
     headline: str
     reason: str
     best_window: str | None = None
+    # "06:00" si se consultó de madrugada: el resultado es para esa hora, no para ahora.
+    from_hour: str | None = None
     hourly: list[HourlyScore] = []
     temp: float | None = None
     humidity: float | None = None

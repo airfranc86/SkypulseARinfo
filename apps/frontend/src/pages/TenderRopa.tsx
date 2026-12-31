@@ -4,6 +4,7 @@ import type { LocationState } from '@/hooks/useLocation'
 import { LaundryDayCard } from '@/components/ui/LaundryDayCard'
 import { QualityScaleBar } from '@/components/ui/QualityScaleBar'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { MadrugadaNote } from '@/components/ui/MadrugadaNote'
 import { ColdStartNotice, LoadError } from '@/components/ui/LoadError'
 import { isWaitingForColdStart } from '@/lib/loadError'
 import { qualifiedBestDay } from '@/lib/laundryDay'
@@ -49,6 +50,7 @@ export function TenderRopa({ location }: Props) {
               />
             ))}
           </div>
+          <MadrugadaNote />
         </div>
       )}
     </div>

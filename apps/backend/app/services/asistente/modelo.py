@@ -141,6 +141,8 @@ def _taf(d: dict[str, Any]) -> str:
 
 def _herramienta(d: dict[str, Any]) -> str:
     texto = f"{_con_punto(d['titulo'])} {_con_punto(d['motivo'])}"
+    if "vale_para_las" in d:
+        texto = f"Para las {d['vale_para_las']}: {texto}"
     return texto + (f" Mejor franja: {d['mejor_franja']}." if "mejor_franja" in d else "")
 
 

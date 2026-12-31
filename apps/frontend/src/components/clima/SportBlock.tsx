@@ -6,6 +6,7 @@ import { LABEL_COLOR, scoreToLabel } from '@/lib/qualityScale'
 import { CircleCheck, Clock, Footprints, TriangleAlert } from 'lucide-react'
 import { WeatherIcon } from '@/components/ui/WeatherIcon'
 import { SPORT_FACTOR_ICON_CODES, sunIconCode } from '@/lib/toolIcons'
+import { fromHourText, stormOutsideMadrugada } from '@/lib/madrugada'
 import type { WeatherIconCode } from '@/lib/weatherIconCodes'
 import { sunChipLabel } from '@/lib/sunChip'
 import {
@@ -27,30 +28,22 @@ interface SportBlockProps {
   hourlyEntries?: HourlyEntry[]
 }
 
-// Códigos WMO de tormenta/granizo — mismo set que app/services/calculators.py
-// (_STORM_WMO_CODES). El riesgo por CAPE lo manda el backend en
-// `convective_risk` (calculado en dashboard_builder.py); acá solo se combina
-// con este chequeo WMO, no se reimplementa el umbral de CAPE.
-const STORM_WMO_CODES = [95, 96, 99]
-
 interface Indicator {
   icon: WeatherIconCode
   text: string
   severity: 'warning' | 'danger'
 }
 
-export function SportBlock({ lat, lon, current, hourlyEntries }: SportBlockProps) {
+export function SportBlock({ lat, lon, current: observed, hourlyEntries }: SportBlockProps) {
   const { data } = useHacerDeporte(lat, lon)
 
   if (!data) return null
 
-  const hasStormRisk =
-    hourlyEntries?.some(
-      h =>
-        (h.weather_code !== null && STORM_WMO_CODES.includes(h.weather_code)) ||
-        h.convective_risk === 'high' ||
-        h.convective_risk === 'severe'
-    ) ?? false
+  const hasStormRisk = stormOutsideMadrugada(hourlyEntries)
+
+  // De madrugada el resultado es para las 06:00: lo observado ahora no corresponde.
+  const validFor = fromHourText(data.from_hour)
+  const current = validFor === null ? observed : null
 
   // La sensación y el UV que puntúan (los de esta hora). `current.uv_index` es la máxima del día.
   const feelsLike = scoredOr(data.feels_like, current?.feels_like_c ?? data.temp)
@@ -150,6 +143,11 @@ export function SportBlock({ lat, lon, current, hourlyEntries }: SportBlockProps
         </div>
       ) : (
         <>
+          {validFor !== null && (
+            <p className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
+              {validFor}
+            </p>
+          )}
           <p className="text-sm font-medium" style={{ color: 'var(--color-foreground)' }}>
             {data.headline}
           </p>

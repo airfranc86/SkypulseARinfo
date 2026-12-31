@@ -5,7 +5,7 @@ de Mora usen UNA sola cuenta: el puntaje, el motivo y la mejor franja de la pág
 
 Son funciones puras: reciben la serie horaria de Open-Meteo ya obtenida (`HourlyForecastExt`, de `hourly_series.py`: la
 misma que usa el dashboard) y, cuando hace falta, la hora actual. No hacen red ni leen el reloj: quien las llama pone
-`now`. Los puntajes salen de `calculators`; las franjas y los agregados diarios, de `tools_builder` y `hourly_slots`.
+`now`. La madrugada (0 a 6 h) no cuenta en ninguna (`madrugada.py`). Los puntajes salen de `calculators`; las franjas y los agregados diarios, de `tools_builder` y `hourly_slots`.
 """
 from __future__ import annotations
 
@@ -14,7 +14,8 @@ from datetime import datetime
 from app.core.params import SOURCE_OPENMETEO_FORECAST
 from app.schemas.tools import CarWashDay, HourlyScore, ToolResult
 from app.services import calculators
-from app.services.hourly_slots import upcoming_slots
+from app.services.hourly_slots import SLOT_HOURS, upcoming_slots
+from app.services.madrugada import desde_la_manana, es_madrugada, sin_madrugada
 from app.services.openmeteo import HourlyForecastExt, MultiModelDailyData
 from app.services.tools_builder import conditions_now, daily_aggregates, outlook, slot_scores, with_consensus_temps
 
@@ -61,6 +62,7 @@ def mark_best(hourly: list[HourlyScore]) -> list[HourlyScore]:
 def best_window_consecutive(hourly: list[HourlyScore], min_score: int = 70) -> str | None:
     """
     Encuentra la franja de horas consecutivas con score >= min_score.
+    Un salto mayor que una franja (la madrugada, que no está en la tira) corta la racha.
     Retorna "HH:MM–HH:MM" con la franja más larga, o None si no hay ninguna.
     """
     best_start: int | None = None
@@ -71,6 +73,9 @@ def best_window_consecutive(hourly: list[HourlyScore], min_score: int = 70) -> s
     run_len = 0
 
     for i, h in enumerate(hourly):
+        if i > 0 and h.timestamp - hourly[i - 1].timestamp > SLOT_HOURS * 3600:
+            run_start = None
+            run_len = 0
         if h.score >= min_score:
             if run_start is None:
                 run_start = i
@@ -114,7 +119,9 @@ def _day_label_es(date_str: str) -> str:
 def tender_ropa(om: HourlyForecastExt, now: datetime) -> ToolResult:
     """Aptitud para tender ropa al aire libre: temperatura, humedad y viento de ahora; lluvia, CAPE y tormenta de las
     próximas ~6 h; una franja de 3 h por cada puntaje de la tira."""
+    now, from_hour = desde_la_manana(now)
     current = conditions_now(om, now)
+    om = sin_madrugada(om)
     ahead = outlook(om, now, hours=_TENDER_OUTLOOK_HOURS)
 
     current_result = calculators.score_tender_ropa(
@@ -129,6 +136,7 @@ def tender_ropa(om: HourlyForecastExt, now: datetime) -> ToolResult:
     # score_tender_ropa ya matchea el orden posicional de slot_scores
     # (temp_c, humidity, wind_speed_kmh, precip) — sin closure de reorden.
     slots = upcoming_slots(om, now, limit=_TENDER_SLOTS, grace_s=_SLOT_GRACE_S)
+    slots = [s for s in slots if not es_madrugada(s.hour_label)]
     hourly = mark_best(slot_scores(slots, calculators.score_tender_ropa))
     best_window = best_window_consecutive(hourly, min_score=70)
 
@@ -140,6 +148,7 @@ def tender_ropa(om: HourlyForecastExt, now: datetime) -> ToolResult:
         headline=current_result.headline,
         reason=current_result.reason,
         best_window=best_window,
+        from_hour=from_hour,
         hourly=hourly,
         temp=current.temp_c,
         humidity=current.humidity,
@@ -152,7 +161,9 @@ def tender_ropa(om: HourlyForecastExt, now: datetime) -> ToolResult:
 def hacer_deporte(om: HourlyForecastExt, now: datetime) -> ToolResult:
     """Aptitud para hacer deporte: temperatura, humedad, viento y UV de ahora; lluvia, CAPE y tormenta de las próximas ~12 h;
     una franja de 3 h por cada puntaje de la tira."""
+    now, from_hour = desde_la_manana(now)
     current = conditions_now(om, now)
+    om = sin_madrugada(om)
     ahead = outlook(om, now, hours=_SPORT_OUTLOOK_HOURS)
 
     current_result = calculators.score_hacer_deporte(
@@ -172,6 +183,7 @@ def hacer_deporte(om: HourlyForecastExt, now: datetime) -> ToolResult:
 
     # 12 franjas de 3 h (~36 h, suficiente para tomar la mejor "hora" del día)
     slots = upcoming_slots(om, now, limit=_SPORT_SLOTS, grace_s=_SLOT_GRACE_S)
+    slots = [s for s in slots if not es_madrugada(s.hour_label)]
     hourly_scores = mark_best(slot_scores(slots, _score_fn, with_uv=True))
     best_window = best_hour_label(hourly_scores, min_score=40)
 
@@ -183,6 +195,7 @@ def hacer_deporte(om: HourlyForecastExt, now: datetime) -> ToolResult:
         headline=current_result.headline,
         reason=current_result.reason,
         best_window=best_window,
+        from_hour=from_hour,
         hourly=hourly_scores,
         temp=current.temp_c,
         humidity=current.humidity,
@@ -198,7 +211,7 @@ def lavar_coche_dias(om: HourlyForecastExt, daily_multi: MultiModelDailyData | N
     """Los próximos 5 días para lavar el auto (agregando por día las horas de la serie), con el mejor marcado. Vacío si la
     serie no tiene días. Con `daily_multi`, la máxima y la mínima son las de Previsión."""
     days_result: list[CarWashDay] = []
-    for d in with_consensus_temps(daily_aggregates(om, days=_CAR_WASH_DAYS), daily_multi):
+    for d in with_consensus_temps(daily_aggregates(sin_madrugada(om), days=_CAR_WASH_DAYS), daily_multi):
         result = calculators.score_lavar_coche(
             temp_max_c=d.temp_max_c,
             precip_mm=d.precip_sum_mm,

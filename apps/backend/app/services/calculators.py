@@ -729,7 +729,7 @@ def score_lavar_coche(
     label, color = _label_and_color(score)
 
     if p > 5:
-        headline = "Lluvia intensa esperada"
+        headline = "Lluvia prevista — mejor otro día"
     elif p > 0:
         headline = "Precipitación posible"
     elif humidity is not None and humidity >= 80:

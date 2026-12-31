@@ -45,6 +45,7 @@ from app.services.openmeteo import (
     peek_hourly_forecast_ext,
     peek_multi_model_daily,
 )
+from app.services.madrugada import sin_madrugada
 from app.services.tools_builder import daily_aggregates, with_consensus_temps
 from app.services.weather_aggregator import aggregate_current, peek_current_weather
 
@@ -344,9 +345,9 @@ async def get_laundry_forecast_endpoint(
 
     om, daily = await _hourly_and_consensus(lat, lon)
 
-    # Calcular score por día: temperatura máxima, humedad y viento medios, lluvia total del día
+    # Calcular score por día: temperatura máxima, humedad y viento medios, lluvia del día, sin la madrugada
     days_result: list[LaundryDay] = []
-    for idx, day in enumerate(with_consensus_temps(daily_aggregates(om, days=7), daily)):
+    for idx, day in enumerate(with_consensus_temps(daily_aggregates(sin_madrugada(om), days=7), daily)):
         calc = calculators.score_tender_ropa(
             temp_c=day.temp_max_c,
             humidity=day.humidity_mean,
