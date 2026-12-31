@@ -6,6 +6,7 @@ import '@maplibre/maplibre-gl-leaflet'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import type { EarthquakeEvent } from '@/lib/api'
 import { magnitudeInfo } from '@/lib/magnitude'
+import { QUAKE_TARGET_PX, quakeDotPx, quakeMarkerLabel } from '@/lib/sismoMapa'
 import {
   OPENFREEMAP_ATTRIBUTION, OPENFREEMAP_STYLE_URL, SPANISH_NAME_FIELD, addLayerOrDetach, namedLabelLayerIds,
 } from '@/lib/mapa/openFreeMap'
@@ -18,12 +19,12 @@ interface EarthquakeMapProps {
 }
 
 function markerIcon(color: string, selected: boolean): L.DivIcon {
-  const size = selected ? 22 : 14
+  const dot = quakeDotPx(selected)
   return L.divIcon({
     className: '',
-    html: `<span style="display:block;width:${size}px;height:${size}px;border-radius:50%;background:${color};border:2px solid rgba(255,255,255,0.85);box-shadow:0 0 0 2px rgba(0,0,0,0.25)${selected ? `,0 0 10px 4px ${color}99` : ''};"></span>`,
-    iconSize: [size, size],
-    iconAnchor: [size / 2, size / 2],
+    html: `<span style="display:block;margin:${(QUAKE_TARGET_PX - dot) / 2}px;width:${dot}px;height:${dot}px;border-radius:50%;background:${color};border:2px solid rgba(255,255,255,0.85);box-shadow:0 0 0 2px rgba(0,0,0,0.25)${selected ? `,0 0 10px 4px ${color}99` : ''};"></span>`,
+    iconSize: [QUAKE_TARGET_PX, QUAKE_TARGET_PX],
+    iconAnchor: [QUAKE_TARGET_PX / 2, QUAKE_TARGET_PX / 2],
   })
 }
 
@@ -77,6 +78,8 @@ export function EarthquakeMap({ events, selectedId, onSelect, center }: Earthqua
             key={ev.id}
             position={[ev.lat, ev.lon]}
             icon={markerIcon(magnitudeInfo(ev.magnitude).dotColor, ev.id === selectedId)}
+            title={quakeMarkerLabel(ev)}
+            alt={quakeMarkerLabel(ev)}
             eventHandlers={{ click: () => onSelect(ev.id) }}
           />
         ))}

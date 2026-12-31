@@ -46,3 +46,9 @@ export function dayLabel(date: string, todayDate: string): { title: string; date
   else title = WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()]
   return { title, date: formatShortDate(date) }
 }
+
+/** "Hoy 31 dic", "Mañana 1 ene", "Sáb 2 ene": el mismo rótulo en una sola línea. */
+export function dayText(date: string, todayDate: string): string {
+  const { title, date: shortDate } = dayLabel(date, todayDate)
+  return `${title.charAt(0).toUpperCase()}${title.slice(1)} ${shortDate}`
+}

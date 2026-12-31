@@ -1,5 +1,6 @@
 import { type ReactElement } from 'react'
 import type { LaundryDay } from '@/lib/api'
+import { formatNumber } from '@/lib/formato'
 import { laundryDayView } from '@/lib/laundryDay'
 import { FadeContent } from '@/components/animated/FadeContent'
 import { BorderGlow } from '@/components/animated/BorderGlow'
@@ -7,13 +8,16 @@ import { BorderGlow } from '@/components/animated/BorderGlow'
 interface LaundryDayCardProps {
   day: LaundryDay
   index: number
+  /** Today in Argentina ("2026-12-31"): "Hoy" and "Mañana" are counted from it. */
+  today: string
 }
 
 export function LaundryDayCard({
   day,
   index,
+  today,
 }: LaundryDayCardProps): ReactElement {
-  const view = laundryDayView(day)
+  const view = laundryDayView(day, today)
   const isBest = view.showBestBadge
   const labelColor = view.labelColor
   const showPrecipChip = day.precip_prob > 0
@@ -37,15 +41,9 @@ export function LaundryDayCard({
         >
           <span
             aria-hidden="true"
-            style={{
-              color: labelColor,
-              textShadow: `0 0 6px ${labelColor}55`,
-              fontSize: '0.55rem',
-              lineHeight: 1,
-            }}
-          >
-            ●
-          </span>
+            className="size-1.5 shrink-0 rounded-full"
+            style={{ background: labelColor, boxShadow: `0 0 6px ${labelColor}55` }}
+          />
           <span
             className="text-xs font-semibold whitespace-nowrap"
             style={{ color: labelColor }}
@@ -59,7 +57,7 @@ export function LaundryDayCard({
           {/* Row: day label + badge */}
           <div className="flex items-start justify-between gap-2 mb-1">
             <span
-              className="text-sm font-semibold capitalize"
+              className="text-sm font-semibold"
               style={{ color: 'var(--color-foreground)' }}
             >
               {view.dayText}
@@ -112,13 +110,13 @@ export function LaundryDayCard({
           {/* Condition chips */}
           <div className="flex flex-wrap gap-x-3 gap-y-1">
             <span className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
-              🌡 {day.temp_max_c.toFixed(0)}°C
+              🌡 {formatNumber(day.temp_max_c)}°C
             </span>
             <span className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
               💧 {Math.round(day.humidity)}%
             </span>
             <span className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
-              💨 {day.wind_speed_kmh.toFixed(0)} km/h promedio
+              💨 {formatNumber(day.wind_speed_kmh)} km/h promedio
             </span>
             {showPrecipChip && (
               <span className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>

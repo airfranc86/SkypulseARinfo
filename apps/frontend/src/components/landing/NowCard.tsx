@@ -155,7 +155,7 @@ function NowData({ data }: { data: WeatherDashboardResponse }) {
       <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 pt-3">
         <p className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
           {nowFooterFor(data)}
-          {attribution && <span className="block text-[0.6875rem]">{attribution}</span>}
+          {attribution && <span className="block text-xs">{attribution}</span>}
         </p>
         <Link
           to="/prevision"

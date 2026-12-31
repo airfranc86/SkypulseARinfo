@@ -7,6 +7,7 @@ import { BorderGlow } from '@/components/animated/BorderGlow'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { FrostText } from '@/components/animated/FrostText'
 import { ColdStartNotice, LoadError } from '@/components/ui/LoadError'
+import { formatNumber } from '@/lib/formato'
 import { isWaitingForColdStart } from '@/lib/loadError'
 import { WeatherIcon } from '@/components/ui/WeatherIcon'
 import { SNOW_STATUS_ICONS, TOOL_HEADER_ICON_CODES, TOOL_HEADER_ICON_SIZE } from '@/lib/toolIcons'
@@ -33,7 +34,7 @@ function SnowLevelBar({ avg }: { avg: number }) {
       className="rounded-xl p-4"
       style={{ background: 'var(--color-card)', border: '1px solid var(--color-border)' }}
     >
-      <p className="text-[.65rem] uppercase tracking-widest mb-3" style={{ color: 'var(--color-muted-foreground)' }}>
+      <p className="text-xs uppercase tracking-widest mb-3" style={{ color: 'var(--color-muted-foreground)' }}>
         Nivel de cota de nieve
       </p>
       {/* One image for assistive tech: the four segments and their labels are decorative. */}
@@ -56,7 +57,7 @@ function SnowLevelBar({ avg }: { avg: number }) {
           {SNOW_SCALE.map((s) => (
             <div key={s.key} className="flex-1 text-center">
               <span
-                className="text-[.65rem] leading-tight block"
+                className="text-xs leading-tight block"
                 style={{
                   color: s.key === currentKey ? s.color : 'var(--color-muted-foreground)',
                   fontWeight: s.key === currentKey ? 700 : undefined,
@@ -195,7 +196,7 @@ export function CotaDeNieve({ location }: Props) {
               </BorderGlow>
               <StatCard
                 label="Temperatura actual"
-                value={data.temp_c.toFixed(1)}
+                value={formatNumber(data.temp_c, 1)}
                 unit="°C"
               />
             </div>

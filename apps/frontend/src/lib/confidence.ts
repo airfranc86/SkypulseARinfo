@@ -1,7 +1,7 @@
 export const CONFIDENCE_COLORS: Record<string, string> = {
   alta:  '#3ecf7a',
   media: '#f0a030',
-  baja:  '#e05545',
+  baja:  '#f06b5a',
 }
 
 export function confidenceColor(label: string | undefined): string {

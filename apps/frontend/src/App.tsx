@@ -281,7 +281,7 @@ function AppHeader({ navBadges, geoLoading, geoError, selectCity, detectLocation
         <MenuPrincipal badges={navBadges} />
         <div className="flex-1 min-w-0">
           <LocationPicker
-            label="Buscar ciudad..."
+            label="Ciudad"
             onSelectCity={selectCity}
             onDetectLocation={detectLocation}
             geoLoading={geoLoading}

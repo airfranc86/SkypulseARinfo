@@ -42,7 +42,7 @@ const MODELS: Record<ModelKey, ModelMeta> = {
   usgs: {
     label: 'USGS',
     org: 'EE.UU.',
-    color: '#e05545',
+    color: '#f06b5a',
     description: 'Red sísmica global del U.S. Geological Survey.',
     reliability: 'Tiempo real',
     updateFreq: 'Continua',
@@ -50,7 +50,7 @@ const MODELS: Record<ModelKey, ModelMeta> = {
   emsc: {
     label: 'EMSC',
     org: 'Europa',
-    color: '#e05545',
+    color: '#f06b5a',
     description: 'Centro Sismológico Europeo · incluye red NSNA/INPRES de Argentina con menor latencia.',
     reliability: 'Tiempo real · datos INPRES',
     updateFreq: 'Continua',
@@ -75,10 +75,10 @@ const MODELS: Record<ModelKey, ModelMeta> = {
   segemar: {
     label: 'OAVV',
     org: 'SEGEMAR',
-    color: '#e05545',
+    color: '#f06b5a',
     description: 'Observatorio Argentino de Vigilancia Volcánica del Servicio Geológico Minero Argentino.',
     reliability: 'Fuente oficial Argentina',
-    updateFreq: 'Caché 2h',
+    updateFreq: 'Cada 2 horas',
   },
   consensus: {
     label: 'Consenso modelos',
@@ -148,7 +148,7 @@ export function ModelBadge({ model, variant = 'inline' }: Props) {
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-controls={open ? popoverId : undefined}
-          className="text-[10px] font-medium px-2 py-1 rounded-full flex items-center gap-1 min-h-[44px] transition-opacity hover:opacity-100"
+          className="text-xs font-medium px-2 py-1 rounded-full flex items-center gap-1 min-h-[44px] transition-opacity hover:opacity-100"
           style={{
             background: `${meta.color}1f`,
             color: meta.color,
@@ -156,7 +156,7 @@ export function ModelBadge({ model, variant = 'inline' }: Props) {
             opacity: 0.9,
           }}
         >
-          <span aria-hidden="true" style={{ fontSize: '0.5rem' }}>●</span>
+          <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full" style={{ background: meta.color }} />
           {meta.label}
         </button>
         {open && <ModelPopover id={popoverId} popRef={popoverRef} meta={meta} triggerRef={buttonRef} />}
@@ -175,17 +175,16 @@ export function ModelBadge({ model, variant = 'inline' }: Props) {
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-controls={open ? popoverId : undefined}
-          className="text-[11px] font-medium px-2.5 py-1 rounded-full inline-flex items-center gap-1.5 min-h-[44px] transition-opacity hover:opacity-100"
+          className="text-xs font-medium px-2.5 py-1 rounded-full inline-flex items-center gap-1.5 min-h-[44px] transition-opacity hover:opacity-100"
           style={{
             background: `${meta.color}14`,
             color: meta.color,
             border: `1px solid ${meta.color}44`,
-            opacity: 0.85,
           }}
         >
-          <span aria-hidden="true" style={{ fontSize: '0.5rem' }}>●</span>
+          <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full" style={{ background: meta.color }} />
           {meta.label}
-          <span style={{ color: meta.color, opacity: 0.65 }}>· {meta.org}</span>
+          <span>· {meta.org}</span>
           <Info size={10} aria-hidden="true" style={{ opacity: 0.5 }} />
         </button>
         {open && <ModelPopover id={popoverId} popRef={popoverRef} meta={meta} triggerRef={buttonRef} />}
@@ -253,7 +252,7 @@ function ModelPopover({
     >
       {/* Header */}
       <div className="flex items-center gap-2 mb-2">
-        <span aria-hidden="true" style={{ color: meta.color, fontSize: '0.65rem' }}>●</span>
+        <span aria-hidden="true" style={{ color: meta.color, fontSize: '0.75rem' }}>●</span>
         <span className="font-semibold">{meta.label}</span>
         <span style={{ color: 'var(--color-muted-foreground)' }}>· {meta.org}</span>
       </div>

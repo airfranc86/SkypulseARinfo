@@ -20,7 +20,7 @@ const RADAR_SCALE = [
 ]
 
 const SAT_SCALE = [
-  { tone: '#ffffff', label: 'Blanco brillante',    alt: '≥ 12 km',   altColor: '#ef4444', desc: 'Nubes muy altas y frías: cumulonimbos, yunques. Tormentas activas. Alta probabilidad de lluvia fuerte, granizo y rayos.' },
+  { tone: '#ffffff', label: 'Blanco brillante',    alt: '≥ 12 km',   altColor: '#f87171', desc: 'Nubes muy altas y frías: cumulonimbos, yunques. Tormentas activas. Alta probabilidad de lluvia fuerte, granizo y rayos.' },
   { tone: '#d4d4d4', label: 'Gris claro',          alt: '5–8 km',    altColor: '#94a3b8', desc: 'Nubes medias: altostratos, altocúmulos. Lluvia posible pero no severa. Sin peligro inminente.' },
   { tone: '#737373', label: 'Gris medio / oscuro', alt: '1–3 km',    altColor: '#94a3b8', desc: 'Nubes bajas: estratos, estratocúmulos. Cielo cubierto, llovizna posible. Sin tormenta.' },
   { tone: '#1a1a2e', label: 'Negro / muy oscuro',  alt: 'Despejado', altColor: '#4ade80', desc: 'Cielo despejado: el satélite ve la superficie, más caliente que las nubes. Un estrato bajo o niebla también puede verse oscuro.' },
@@ -73,7 +73,7 @@ function ExerciseCard({ tag, tagColor, question, answerTag, answerColor, answer 
         aria-controls={contentId}
       >
         <div>
-          <p className="text-[.63rem] font-medium tracking-widest uppercase mb-1" style={{ color: tagColor }}>{tag}</p>
+          <p className="text-xs font-medium tracking-widest uppercase mb-1" style={{ color: tagColor }}>{tag}</p>
           <p className="text-xs leading-relaxed" style={{ color: 'var(--color-foreground)' }}>{question}</p>
         </div>
         <span
@@ -86,7 +86,7 @@ function ExerciseCard({ tag, tagColor, question, answerTag, answerColor, answer 
       </button>
       {open && (
         <div id={contentId} className="px-5 pb-5 border-t" style={{ borderColor: 'var(--color-border)', background: 'rgba(0,0,0,.15)' }}>
-          <p className="text-[.63rem] font-medium tracking-widest uppercase mt-4 mb-2" style={{ color: answerColor }}>{answerTag}</p>
+          <p className="text-xs font-medium tracking-widest uppercase mt-4 mb-2" style={{ color: answerColor }}>{answerTag}</p>
           <p className="text-xs leading-relaxed" style={{ color: 'var(--color-muted-foreground)' }}>{answer}</p>
         </div>
       )}
@@ -106,12 +106,12 @@ export function Radar() {
       <FadeContent>
         {/* Header */}
         <div className="mb-10 text-center">
-          <p className="text-[.62rem] font-medium tracking-[.28em] uppercase mb-4" style={{ color: 'var(--color-primary)' }}>
+          <p className="text-xs font-medium tracking-[.28em] uppercase mb-4" style={{ color: 'var(--color-primary)' }}>
             Leer el cielo digital
           </p>
-          <h1 className="sr-only">Radar y satélite en lenguaje simple</h1>
+          <h1 className="sr-only">Cómo leer el radar</h1>
           <div aria-hidden="true" className="mb-4 flex justify-center">
-            <ScanText text="Radar y satélite en lenguaje simple" fontSize="2.25rem" />
+            <ScanText text="Cómo leer el radar" fontSize="2.25rem" />
           </div>
           <p className="text-sm max-w-lg mx-auto leading-relaxed" style={{ color: 'var(--color-muted-foreground)' }}>
             No hace falta ser meteorólogo para leer un radar o una imagen satelital. Dos herramientas, un idioma.
@@ -145,7 +145,7 @@ export function Radar() {
                 { accent: '#7dd3fc', title: 'Satélite meteorológico', body: <>Fotografía las nubes desde 36 000 km de altura. En modo <strong style={{ color: 'var(--color-foreground)' }}>infrarrojo (IR)</strong> mide la temperatura de la cima de las nubes: las más frías y brillantes son las más altas — y suelen ser las más peligrosas.</> },
               ].map(({ accent, title, body }) => (
                 <div key={title} className="rounded-xl p-5" style={{ background: `${accent}08`, border: `1px solid ${accent}25` }}>
-                  <p className="text-[.63rem] font-medium tracking-widest uppercase mb-2" style={{ color: accent }}>{title}</p>
+                  <p className="text-xs font-medium tracking-widest uppercase mb-2" style={{ color: accent }}>{title}</p>
                   <p className="text-xs leading-relaxed" style={{ color: 'var(--color-muted-foreground)' }}>{body}</p>
                 </div>
               ))}
@@ -165,7 +165,7 @@ export function Radar() {
                   className="min-w-0 rounded-xl overflow-hidden"
                   style={{ background: 'var(--color-card)', border: '1px solid var(--color-border)' }}
                 >
-                  <h3 id={`radar-imagen-${imagen.id}-titulo`} className="text-[.63rem] font-medium tracking-widest uppercase px-4 pt-4 pb-3" style={{ color: 'var(--color-primary)' }}>
+                  <h3 id={`radar-imagen-${imagen.id}-titulo`} className="text-xs font-medium tracking-widest uppercase px-4 pt-4 pb-3" style={{ color: 'var(--color-primary)' }}>
                     {imagen.titulo}
                   </h3>
                   <img
@@ -180,7 +180,7 @@ export function Radar() {
                   />
                   <figcaption className="px-4 py-3 space-y-2">
                     <p className="text-xs leading-relaxed" style={{ color: 'var(--color-foreground)' }}>{imagen.frase}</p>
-                    <p className="text-[.75rem] leading-relaxed" style={{ color: 'var(--color-muted-foreground)' }}>{imagen.credito}</p>
+                    <p className="text-xs leading-relaxed" style={{ color: 'var(--color-muted-foreground)' }}>{imagen.credito}</p>
                   </figcaption>
                 </figure>
               ))}
@@ -208,9 +208,9 @@ export function Radar() {
                   <div className="w-8 h-8 rounded shrink-0" style={{ background: row.color }} />
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-medium mb-0.5" style={{ color: 'var(--color-foreground)' }}>{row.label}</p>
-                    <p className="text-[.72rem]" style={{ color: 'var(--color-muted-foreground)' }}>{row.desc}</p>
+                    <p className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>{row.desc}</p>
                   </div>
-                  <span className="text-[.7rem] shrink-0 hidden sm:block" style={{ color: row.highlight ? '#ef4444' : 'var(--color-muted-foreground)' }}>
+                  <span className="text-xs shrink-0 hidden sm:block" style={{ color: row.highlight ? '#f87171' : 'var(--color-muted-foreground)' }}>
                     {row.mmh}
                   </span>
                 </div>
@@ -218,7 +218,7 @@ export function Radar() {
             </div>
             {/* Gradient bar */}
             <div className="mt-3 rounded-md h-3 overflow-hidden" style={{ background: 'linear-gradient(to right, #4ade80, #a3e635, #facc15, #f97316, #ef4444, #a855f7)' }} />
-            <div className="flex justify-between text-[.62rem] mt-1 px-0.5" style={{ color: 'var(--color-muted-foreground)' }}>
+            <div className="flex justify-between text-xs mt-1 px-0.5" style={{ color: 'var(--color-muted-foreground)' }}>
               <span>Sin riesgo</span><span>Riesgo moderado</span><span>Peligro máximo</span>
             </div>
           </section>
@@ -237,14 +237,14 @@ export function Radar() {
                   <div className="w-8 h-8 rounded shrink-0 border" style={{ background: row.tone, borderColor: 'rgba(255,255,255,.1)' }} />
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-medium mb-0.5" style={{ color: 'var(--color-foreground)' }}>{row.label}</p>
-                    <p className="text-[.72rem]" style={{ color: 'var(--color-muted-foreground)' }}>{row.desc}</p>
+                    <p className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>{row.desc}</p>
                   </div>
-                  <span className="text-[.7rem] shrink-0 hidden sm:block font-medium" style={{ color: row.altColor }}>{row.alt}</span>
+                  <span className="text-xs shrink-0 hidden sm:block font-medium" style={{ color: row.altColor }}>{row.alt}</span>
                 </div>
               ))}
             </div>
             <div className="mt-3 rounded-md h-3 overflow-hidden" style={{ background: 'linear-gradient(to right, #111827, #6b7280, #d1d5db, #ffffff)' }} />
-            <div className="flex justify-between text-[.62rem] mt-1 px-0.5" style={{ color: 'var(--color-muted-foreground)' }}>
+            <div className="flex justify-between text-xs mt-1 px-0.5" style={{ color: 'var(--color-muted-foreground)' }}>
               <span>Despejado</span><span>Nubes bajas</span><span>Nubes altas / peligro</span>
             </div>
           </section>
@@ -271,8 +271,8 @@ export function Radar() {
               {REC_CARDS.map(({ color, emoji, title, desc }) => (
                 <div key={title} className="rounded-xl p-5 text-center" style={{ background: `${color}08`, border: `1px solid ${color}25` }}>
                   <div className="text-3xl mb-3">{emoji}</div>
-                  <p className="text-[.72rem] font-medium tracking-wide uppercase mb-2" style={{ color }}>{title}</p>
-                  <p className="text-[.75rem] leading-relaxed" style={{ color: 'var(--color-muted-foreground)' }}>{desc}</p>
+                  <p className="text-xs font-medium tracking-wide uppercase mb-2" style={{ color }}>{title}</p>
+                  <p className="text-xs leading-relaxed" style={{ color: 'var(--color-muted-foreground)' }}>{desc}</p>
                 </div>
               ))}
             </div>
@@ -280,7 +280,7 @@ export function Radar() {
 
           {/* Golden rule */}
           <div className="rounded-xl p-5" style={{ background: 'var(--color-card)', border: '1px solid var(--color-border)' }}>
-            <p className="text-[.63rem] font-medium tracking-widest uppercase mb-2" style={{ color: 'var(--color-primary)' }}>Regla de oro</p>
+            <p className="text-xs font-medium tracking-widest uppercase mb-2" style={{ color: 'var(--color-primary)' }}>Regla de oro</p>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--color-muted-foreground)' }}>
               Radar y satélite son complementarios: el radar muestra <strong style={{ color: 'var(--color-foreground)' }}>dónde llueve ahora</strong>, el satélite muestra <strong style={{ color: 'var(--color-foreground)' }}>qué están haciendo las nubes</strong>. Usados juntos dan la imagen más completa. Si el satélite muestra blanco brillante pero el radar todavía no muestra rojo, la tormenta está <em style={{ color: 'var(--color-primary)' }}>creciendo</em> — y el rojo llega en minutos.
             </p>

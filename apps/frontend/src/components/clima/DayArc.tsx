@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { WeatherIcon } from '@/components/ui/WeatherIcon'
+import { formatNumber } from '@/lib/formato'
 import type { DayArcInfo, MoonPhaseInfo } from '@/lib/api'
 
 interface Props {
@@ -192,7 +193,7 @@ function SnowLevel({ snowLevelM, helpOpen, helpId, onToggleHelp }: SnowLevelProp
     <div className="flex items-center gap-1.5">
       <span>❄️</span>
       <span className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
-        Cota {Math.round(snowLevelM).toLocaleString('es-AR')} m
+        Cota {formatNumber(snowLevelM)} m
       </span>
       <button
         type="button"
@@ -203,7 +204,7 @@ function SnowLevel({ snowLevelM, helpOpen, helpId, onToggleHelp }: SnowLevelProp
         aria-label="¿Qué es la cota de nieve?"
         aria-expanded={helpOpen}
         aria-controls={helpOpen ? helpId : undefined}
-        className="inline-flex items-center justify-center rounded-full text-[11px] font-bold cursor-help select-none"
+        className="inline-flex shrink-0 items-center justify-center rounded-full text-xs font-bold cursor-help select-none"
         style={{
           width: '24px', height: '24px',
           background: 'rgba(200,168,75,0.15)',

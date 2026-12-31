@@ -2,7 +2,8 @@
 
 - **Fecha:** 2026-12-31 (madrugada, hora argentina) · **Base:** `main` @ `9a38d71`
 - **Alcance:** producción (`https://skypulse-ar.vercel.app`), 21 pantallas y la 404, en celular (375×812) y escritorio (1280×800). Se midió sin tocar el código de la app.
-- **Estado al cierre del paso 2 (31/12/2026):** 12 de 25 hallazgos resueltos en el código; los 13 restantes son del paso 3. Se publican al fusionar el PR.
+- **Estado al cierre del paso 3 (31/12/2026):** los 25 hallazgos están resueltos en el código. Los 13 del paso 3 se publican al fusionar su PR.
+- **No está probada con usuarios:** la prueba con 5 personas se canceló. La reemplaza un recorrido automático, que mide pasos pero no comprensión.
 - **Público prioritario:** persona común, en el celular y apurada (decisión del dueño del producto).
 - **Qué no repite:** lo funcional que ya cubrió [`AUDITORIA-E2E.md`](AUDITORIA-E2E.md) el 18/12/2026.
 
@@ -33,21 +34,21 @@ El paso indica cuándo se corrige: **2** = corregir errores, **3** = pulir y reo
 | U08 | Mayor | "Radar" no muestra un radar ni enlaza a uno | 2 | Resuelto |
 | U09 | Mayor | La guía infrarroja contradice la imagen que muestra | 2 | Resuelto |
 | U10 | Mayor | Las coordenadas de los volcanes están mal escritas | 2 | Resuelto |
-| U11 | Mayor | Texto demasiado chico en pantallas de riesgo | 3 | Abierto |
-| U12 | Mayor | Inicio repite tres herramientas | 3 | Abierto |
-| U13 | Mayor | Avisos explica todo antes de dejar elegir la ciudad | 3 | Abierto |
-| U14 | Mayor | Fechas y decimales en formatos distintos | 3 | Abierto |
-| U15 | Mayor | Una misma herramienta tiene varios nombres | 3 | Abierto |
-| U16 | Accesibilidad | Contraste insuficiente en 4 pantallas | 3 | Abierto |
-| U17 | Accesibilidad | 28 marcadores del mapa sin nombre | 3 | Abierto |
-| U18 | Accesibilidad | Controles más chicos que 24×24 px | 3 | Abierto |
-| U19 | Accesibilidad | Volcanes saltea un nivel de encabezado | 3 | Abierto |
-| U20 | Nota | El buscador se lee "Buscar c" | 3 | Abierto |
+| U11 | Mayor | Texto demasiado chico en pantallas de riesgo | 3 | Resuelto |
+| U12 | Mayor | Inicio repite tres herramientas | 3 | Resuelto |
+| U13 | Mayor | Avisos explica todo antes de dejar elegir la ciudad | 3 | Resuelto |
+| U14 | Mayor | Fechas y decimales en formatos distintos | 3 | Resuelto |
+| U15 | Mayor | Una misma herramienta tiene varios nombres | 3 | Resuelto |
+| U16 | Accesibilidad | Contraste insuficiente en 4 pantallas | 3 | Resuelto |
+| U17 | Accesibilidad | 28 marcadores del mapa sin nombre | 3 | Resuelto |
+| U18 | Accesibilidad | Controles más chicos que 24×24 px | 3 | Resuelto |
+| U19 | Accesibilidad | Volcanes saltea un nivel de encabezado | 3 | Resuelto |
+| U20 | Nota | El buscador se lee "Buscar c" | 3 | Resuelto |
 | U21 | Nota | Inicio promete 7 fenómenos y hay 10 | 2 | Resuelto |
-| U22 | Nota | La 404 mezcla "vos" y "tú" | 3 | Abierto |
-| U23 | Nota | Jerga interna y anglicismos a la vista | 3 | Abierto |
+| U22 | Nota | La 404 mezcla "vos" y "tú" | 3 | Resuelto |
+| U23 | Nota | Jerga interna y anglicismos a la vista | 3 | Resuelto |
 | U24 | Nota | Privacidad no nombra todas las fuentes | 2 | Resuelto |
-| U25 | Nota | Las 22 rutas comparten la misma descripción | 3 | Abierto |
+| U25 | Nota | Las 22 rutas comparten la misma descripción | 3 | Resuelto |
 
 ---
 
@@ -321,10 +322,38 @@ Dejan de aplicar la fila de Cizalladura en U15, el enlace "Leaflet" del mapa en 
 - **Identidad:** azul noche, dorado y Playfair Display se reconocen y son coherentes en las pantallas principales.
 - **La tarjeta del M 6.0** ya usa fondo rojo y brillo. El problema es su lugar, no su estilo.
 
+## Resultado del paso 3
+
+Medido con el mismo script, los mismos datos y las mismas pantallas, a 390 px de ancho, antes y después.
+
+| Qué | Antes | Después |
+|---|---|---|
+| Texto de menos de 12 px | Hasta 57 % (Volcanes); 33 % en Incendios y Nubes | 0 % en las 20 pantallas |
+| Pantallas con contraste menor a 4,5:1 | 5 | 0 (ver excepciones) |
+| Marcadores del mapa sin nombre | 28, de 14×14 px | 0, de 24×24 px |
+| Botón "?" de la cota de nieve | 20×24 px | 24×24 px |
+| Alto de Inicio | 3,5 pantallas | 3,1 pantallas |
+| Selector de ciudad en Avisos | a 467 px | a 309 px |
+| Botón "Activar avisos" | a 901 px, fuera de la primera pantalla | a 744 px |
+| Buscador a 320 px | "Buscar ci" | "Ciudad", completo |
+| Descripciones para buscadores | 1 para todas | 1 por pantalla, con su dirección canónica |
+
+**Excepciones de contraste:** "Activar avisos" da 3,79:1 mientras está deshabilitado, caso que WCAG exime, y el "404" gigante es decorativo. A 1280 px el resultado es el mismo.
+
+**Recorrido de las tres tareas** (primera visita, sin aceptar cookies, 390×664 px útiles, eligiendo la ciudad):
+
+| Tarea | Toques | Dónde queda la respuesta |
+|---|---|---|
+| ¿Va a llover mañana en tu ciudad? | 3 | Primera pantalla, sin bajar |
+| ¿Qué día conviene tender la ropa? | 4 | Primera pantalla, sin bajar |
+| ¿Hubo algún sismo fuerte hoy? | 2 | Primera pantalla, sin bajar |
+
+Los toques son los mismos que antes del paso 3. Por eso no se tocó el menú ni se reordenó a fondo ninguna pantalla: no hay evidencia que lo pida.
+
 ## Qué sigue
 
-1. **Prueba con 5 personas**, con [`GUION-PRUEBA-5-PERSONAS.md`](GUION-PRUEBA-5-PERSONAS.md).
-2. **Paso 3:** U11 a U20, U22, U23 y U25, y reordenar Terremotos, Inicio y Avisos según lo que muestre la prueba.
+1. Aprobar y fusionar el PR del paso 3.
+2. Si algún día hay gente disponible, [`GUION-PRUEBA-5-PERSONAS.md`](GUION-PRUEBA-5-PERSONAS.md) sirve tal como está. Con 2 personas ya se aprende algo.
 
 ## Cómo se midió
 
@@ -337,4 +366,4 @@ Dejan de aplicar la fila de Cizalladura en U15, el enlace "Leaflet" del mapa en 
 - iPhone, Safari, Firefox, lectores de pantalla y toques reales.
 - Pantallas de día, con tormenta, con avisos del SMN o con un volcán en alerta. La auditoría fue una noche despejada.
 - Respuestas del asistente Mora y notificaciones reales: no se gastó cuota ni se creó ninguna suscripción.
-- Opinión de usuarios. Todavía no hay datos de uso; para eso es la prueba con 5 personas.
+- Opinión de usuarios. No hay datos de uso y la prueba con 5 personas se canceló.

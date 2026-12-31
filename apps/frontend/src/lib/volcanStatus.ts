@@ -16,7 +16,7 @@ export interface VolcanLevelStyle {
 const LEVEL_STYLE: Record<AlertLevel, VolcanLevelStyle> = {
   verde:     { label: 'Estable',       hex: '#3ecf7a', border: 'rgba(62,207,122,.30)',  bg: 'rgba(62,207,122,.06)'  },
   amarillo:  { label: 'Vigilancia',    hex: '#f0a030', border: 'rgba(240,160,48,.30)',  bg: 'rgba(240,160,48,.06)'  },
-  naranja:   { label: 'Preocupación',  hex: '#e05545', border: 'rgba(224,85,69,.35)',   bg: 'rgba(224,85,69,.06)'   },
+  naranja:   { label: 'Preocupación',  hex: '#f06b5a', border: 'rgba(224,85,69,.35)',   bg: 'rgba(224,85,69,.06)'   },
   rojo:      { label: 'Alerta máxima', hex: '#ff3333', border: 'rgba(255,51,51,.40)',   bg: 'rgba(255,51,51,.07)'   },
   // Gris pizarra neutro, igual al ALERT_HEX del backend: ni "estable" ni alerta.
   sin_datos: { label: 'Sin datos',     hex: '#8b95a5', border: 'rgba(139,149,165,.30)', bg: 'rgba(139,149,165,.06)' },

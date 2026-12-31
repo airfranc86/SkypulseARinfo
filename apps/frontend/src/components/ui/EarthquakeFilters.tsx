@@ -7,7 +7,7 @@ import {
 
 function chipStyle(active: boolean): CSSProperties {
   return active
-    ? { background: 'rgba(224,85,69,0.16)', color: '#e05545', border: '1px solid rgba(224,85,69,0.4)' }
+    ? { background: 'rgba(224,85,69,0.16)', color: '#f06b5a', border: '1px solid rgba(224,85,69,0.4)' }
     : { background: 'var(--color-muted)', color: 'var(--color-muted-foreground)', border: '1px solid transparent' }
 }
 

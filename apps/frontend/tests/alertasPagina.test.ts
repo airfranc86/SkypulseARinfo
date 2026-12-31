@@ -80,8 +80,8 @@ test('App.tsx declara la ruta /alertas y la carga de forma diferida, como las ot
   assert.ok(!/^import \{ Alertas \}/m.test(APP), 'la página no se importa de forma estática')
 })
 
-test('el título de la pestaña para /alertas está en usePageTitle', () => {
-  assert.match(codigo('hooks/usePageTitle.ts'), /'\/alertas':\s*'SkyPulse — Avisos de tormenta'/)
+test('el título de la pestaña para /alertas está en el mapa de títulos', () => {
+  assert.match(codigo('lib/metaPagina.ts'), /'\/alertas':\s*'SkyPulse — Avisos de tormenta'/)
 })
 
 test('la configuración se lee una sola vez del entorno y la campana solo se muestra con la bandera', () => {

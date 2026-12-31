@@ -1,4 +1,5 @@
 import type { CurrentDetailed, CurrentNotice, PossibleChangeReason } from '@/lib/api'
+import { formatNumber } from './formato.ts'
 
 /**
  * Texts for the dashboard "now" (FRA-320): whether it is an airport observation or a model estimate,
@@ -17,7 +18,7 @@ function isFiniteNumber(value: number | null | undefined): value is number {
 
 /** "1,3": one decimal with a decimal comma, as the rest of the app writes millimetres. */
 function formatOneDecimal(value: number): string {
-  return value.toFixed(1).replace('.', ',')
+  return formatNumber(value, 1)
 }
 
 // ── Age of the data ──────────────────────────────────────────────────────────

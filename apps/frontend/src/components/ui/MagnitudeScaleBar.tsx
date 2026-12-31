@@ -50,7 +50,7 @@ const LEVELS = [
     name: 'Fuerte',
     emoji: '🔴',
     comparison: 'Daño estructural grave, paredes derrumbadas',
-    color: '#e05545',
+    color: '#f06b5a',
   },
   {
     label: 'M7+',
@@ -146,7 +146,7 @@ export function MagnitudeScaleBar({ activeMagnitude }: MagnitudeScaleBarProps) {
                 <span
                   style={{
                     display: 'block',
-                    fontSize: '9px',
+                    fontSize: '12px',
                     fontWeight: 600,
                     color: level.color,
                     textAlign: 'center',
@@ -194,7 +194,7 @@ export function MagnitudeScaleBar({ activeMagnitude }: MagnitudeScaleBarProps) {
                 }}
               >
                 <div className="flex items-center gap-1">
-                  <span style={{ fontSize: '10px' }}>{level.emoji}</span>
+                  <span style={{ fontSize: '12px' }}>{level.emoji}</span>
                   <span className="text-xs font-bold" style={{ color: level.color }}>
                     {level.label}
                   </span>

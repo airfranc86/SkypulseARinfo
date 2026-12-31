@@ -90,7 +90,7 @@ const AERO: AeroItem[] = [
     dangerLevel: 4,
     badge: 'warn',
     badgeLabel: 'Degradación aerodinámica progresiva',
-    description: 'Hielo que se forma sobre alas y sensores al volar dentro de nubes con agua supercooled — agua líquida por debajo de 0°C. Cambia la forma aerodinámica del ala, añade peso y puede bloquear el tubo Pitot. Se acumula en minutos sin que el piloto lo perciba.',
+    description: 'Hielo que se forma sobre alas y sensores al volar dentro de nubes con agua sobreenfriada — agua líquida por debajo de 0°C. Cambia la forma aerodinámica del ala, añade peso y puede bloquear el tubo Pitot. Se acumula en minutos sin que el piloto lo perciba.',
     pills: [
       { variant: 'danger', label: 'Pérdida de sustentación' },
       { variant: 'danger', label: 'Pérdida de indicaciones' },
@@ -186,7 +186,7 @@ function CloudCardItem({ cloud }: { cloud: CloudItem }) {
             loading="lazy"
           />
           <span
-            className="absolute top-2 left-2 backdrop-blur text-[.58rem] font-medium tracking-widest uppercase text-slate-300 px-2 py-1 rounded-sm"
+            className="absolute top-2 left-2 backdrop-blur text-xs font-medium tracking-widest uppercase text-slate-300 px-2 py-1 rounded-sm"
             style={{ background: 'rgba(6,13,26,.8)', border: '1px solid rgba(255,255,255,.1)' }}
           >
             {cloud.heightTag}
@@ -223,12 +223,12 @@ function CloudCardItem({ cloud }: { cloud: CloudItem }) {
             >
               {cloud.name}
             </h3>
-            <div className="text-[.63rem] font-medium tracking-widest uppercase mt-1" style={{ color: 'var(--color-primary)' }}>
+            <div className="text-xs font-medium tracking-widest uppercase mt-1" style={{ color: 'var(--color-primary)' }}>
               {cloud.latin}
             </div>
           </div>
 
-          <div className="flex gap-5 flex-wrap text-[.75rem]" style={{ color: 'var(--color-muted-foreground)' }}>
+          <div className="flex gap-5 flex-wrap text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
             <span>📍 {cloud.height}</span>
             <span>{cloud.composition.startsWith('🧊') || cloud.composition.startsWith('💧') || cloud.composition.startsWith('☀️') || cloud.composition.startsWith('⚡') ? '' : ''}
               {['La nube de tormenta', 'La nube de buen tiempo', 'La más común del planeta'].includes(cloud.composition)
@@ -245,11 +245,11 @@ function CloudCardItem({ cloud }: { cloud: CloudItem }) {
             </div>
           </div>
 
-          <p className="text-[.87rem] leading-[1.75]" style={{ color: 'var(--color-foreground)', opacity: 0.85 }}>
+          <p className="text-sm leading-[1.75]" style={{ color: 'var(--color-foreground)' }}>
             {cloud.description}
           </p>
 
-          <div className="flex items-center gap-1.5 text-[.63rem]" style={{ color: '#60819a' }}>
+          <div className="flex items-center gap-1.5 text-xs" style={{ color: '#60819a' }}>
             <span>👁</span>
             <span>Mejor observarlos:</span>
             <span style={{ color: 'var(--color-muted-foreground)', marginLeft: '2px' }}>{cloud.observeTip}</span>
@@ -257,7 +257,7 @@ function CloudCardItem({ cloud }: { cloud: CloudItem }) {
 
           {/* Aero toggle */}
           <button
-            className="self-start text-[.68rem] font-medium border rounded-sm px-3 py-1 transition-colors cursor-pointer"
+            className="self-start text-xs font-medium border rounded-sm px-3 py-1 transition-colors cursor-pointer"
             style={{
               color: '#5aaad8',
               borderColor: 'rgba(43,143,212,.35)',
@@ -276,11 +276,11 @@ function CloudCardItem({ cloud }: { cloud: CloudItem }) {
               className="rounded p-4 flex flex-col gap-2"
               style={{ background: '#0f2240', border: '1px solid var(--color-border)' }}
             >
-              <p className="text-[.8rem] leading-[1.7]" style={{ color: 'var(--color-muted-foreground)' }}>
+              <p className="text-sm leading-[1.7]" style={{ color: 'var(--color-muted-foreground)' }}>
                 {cloud.aeroText}
               </p>
               <p
-                className="pl-3 text-[.77rem] italic leading-[1.65]"
+                className="pl-3 text-xs italic leading-[1.65]"
                 style={{
                   color: 'var(--color-muted-foreground)',
                   opacity: 0.75,
@@ -310,7 +310,7 @@ function AeroCardItem({ item }: { item: AeroItem }) {
           style={{ background: '#0f2240', border: '1px solid var(--color-border)' }}
         >
           <span className="text-5xl opacity-20">{item.emoji}</span>
-          <p className="text-[.63rem] text-center mt-3 px-6 leading-5" style={{ color: 'var(--color-muted-foreground)', opacity: 0.75 }}>
+          <p className="text-xs text-center mt-3 px-6 leading-5" style={{ color: 'var(--color-muted-foreground)' }}>
             Fenómeno invisible — solo detectable por instrumentos y sus efectos
           </p>
         </div>
@@ -324,12 +324,12 @@ function AeroCardItem({ item }: { item: AeroItem }) {
             >
               {item.name}
             </h3>
-            <div className="text-[.63rem] font-medium tracking-widest uppercase mt-1" style={{ color: 'var(--color-primary)' }}>
+            <div className="text-xs font-medium tracking-widest uppercase mt-1" style={{ color: 'var(--color-primary)' }}>
               {item.latin}
             </div>
           </div>
 
-          <div className="flex gap-5 flex-wrap text-[.75rem]" style={{ color: 'var(--color-muted-foreground)' }}>
+          <div className="flex gap-5 flex-wrap text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
             <span>📍 {item.height}</span>
             <span>⚠️ {item.detail}</span>
           </div>
@@ -341,7 +341,7 @@ function AeroCardItem({ item }: { item: AeroItem }) {
             </div>
           </div>
 
-          <p className="text-[.87rem] leading-[1.75]" style={{ color: 'var(--color-foreground)', opacity: 0.85 }}>
+          <p className="text-sm leading-[1.75]" style={{ color: 'var(--color-foreground)' }}>
             {item.description}
           </p>
 
@@ -351,7 +351,7 @@ function AeroCardItem({ item }: { item: AeroItem }) {
               return (
                 <span
                   key={pill.label}
-                  className="text-[.63rem] font-medium px-2.5 py-0.5 rounded-full border"
+                  className="text-xs font-medium px-2.5 py-0.5 rounded-full border"
                   style={{ color: s.color, background: s.bg, borderColor: s.border }}
                 >
                   {pill.label}
@@ -361,7 +361,7 @@ function AeroCardItem({ item }: { item: AeroItem }) {
           </div>
 
           <p
-            className="pl-3 text-[.77rem] italic leading-[1.65]"
+            className="pl-3 text-xs italic leading-[1.65]"
             style={{
               color: 'var(--color-muted-foreground)',
               opacity: 0.75,
@@ -400,7 +400,7 @@ function SectionHeader({ title, subtitle }: { title: string; subtitle: string })
       >
         {title}
       </h2>
-      <p className="text-[.74rem] hidden sm:block" style={{ color: 'var(--color-muted-foreground)', opacity: 0.75 }}>
+      <p className="text-xs hidden sm:block" style={{ color: 'var(--color-muted-foreground)' }}>
         {subtitle}
       </p>
     </div>
@@ -430,19 +430,19 @@ export function Nubes() {
         {/* Hero */}
         <div className="relative text-center px-2 pt-6 pb-10 border-b" style={{ borderColor: 'var(--color-border)' }}>
           <p
-            className="inline-flex items-center gap-3 text-[.62rem] font-medium tracking-[.28em] uppercase mb-5"
+            className="inline-flex items-center gap-3 text-xs font-medium tracking-[.28em] uppercase mb-5"
             style={{ color: '#c8a84b' }}
           >
             <span className="block w-7 h-px" style={{ background: 'rgba(110,88,32,.6)' }} />
             Catálogo visual del cielo
             <span className="block w-7 h-px" style={{ background: 'rgba(110,88,32,.6)' }} />
           </p>
-          <h1 className="sr-only">Lo que el cielo te está diciendo</h1>
+          <h1 className="sr-only">Nubes</h1>
           <div aria-hidden="true" className="flex justify-center">
-            <DriftText text="Lo que el cielo te está diciendo" fontSize="3rem" />
+            <DriftText text="Nubes" fontSize="3rem" />
           </div>
-          <p className="mt-5 text-[.96rem] max-w-md mx-auto leading-[1.8]" style={{ color: 'var(--color-muted-foreground)' }}>
-            Nubes, fenómenos y señales invisibles. Todo lo que pasa allá arriba tiene nombre — y algo que contarte sobre lo que viene.
+          <p className="mt-5 text-base max-w-md mx-auto leading-[1.8]" style={{ color: 'var(--color-muted-foreground)' }}>
+            Lo que el cielo te está diciendo: nubes, fenómenos y señales invisibles. Todo lo que pasa allá arriba tiene nombre — y algo que contarte sobre lo que viene.
           </p>
 
           <CloudSkyDiagram onOpenCard={openCard} />
@@ -473,7 +473,7 @@ export function Nubes() {
 
         {/* Footer note */}
         <div
-          className="mt-16 pb-6 text-center text-[.67rem] leading-[2]"
+          className="mt-16 pb-6 text-center text-xs leading-[2]"
           style={{ color: 'var(--color-muted-foreground)', opacity: 0.75 }}
         >
           Clasificación basada en el{' '}

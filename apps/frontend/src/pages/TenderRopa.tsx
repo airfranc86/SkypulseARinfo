@@ -1,5 +1,6 @@
 import { Shirt } from 'lucide-react'
 import { useLaundryForecast } from '@/hooks/useWeather'
+import { useMinuteClock } from '@/hooks/useMinuteClock'
 import type { LocationState } from '@/hooks/useLocation'
 import { LaundryDayCard } from '@/components/ui/LaundryDayCard'
 import { QualityScaleBar } from '@/components/ui/QualityScaleBar'
@@ -7,11 +8,13 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { MadrugadaNote } from '@/components/ui/MadrugadaNote'
 import { ColdStartNotice, LoadError } from '@/components/ui/LoadError'
 import { isWaitingForColdStart } from '@/lib/loadError'
+import { arDateKey } from '@/lib/dates'
 import { qualifiedBestDay } from '@/lib/laundryDay'
 
 interface Props { location: LocationState | null }
 
 export function TenderRopa({ location }: Props) {
+  const today = arDateKey(useMinuteClock())
   const { data, isFetching, error, refetch, failureCount, failureReason } = useLaundryForecast(
     location?.lat ?? null,
     location?.lon ?? null,
@@ -44,6 +47,7 @@ export function TenderRopa({ location }: Props) {
           <div className="space-y-3">
             {data.days.map((day, i) => (
               <LaundryDayCard
+                today={today}
                 key={day.date}
                 day={day}
                 index={i}

@@ -1,31 +1,9 @@
 import { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
 import { leerConfigAsistente } from '@/lib/asistente/config'
+import { TITULOS, canonicaDeRuta, descripcionDeRuta } from '@/lib/metaPagina'
 import { tituloDeRuta } from '@/lib/tituloPagina'
 
-const TITLES: Record<string, string> = {
-  '/':             'SkyPulse — Inicio',
-  '/prevision':    'SkyPulse — Previsión del clima',
-  '/tender-ropa':  'SkyPulse — Tender ropa',
-  '/hacer-deporte':'SkyPulse — Hacer deporte',
-  '/lavar-auto':   'SkyPulse — Lavar el auto',
-  '/terremotos':   'SkyPulse — Terremotos',
-  '/volcanes':     'SkyPulse — Volcanes',
-  '/incendios':    'SkyPulse — Incendios',
-  '/cota-de-nieve':'SkyPulse — Cota de nieve',
-  '/lluvias':      'SkyPulse — Lluvias',
-  '/radar':        'SkyPulse — Radar',
-  '/desastres':    'SkyPulse — Desastres naturales',
-  '/nubes':        'SkyPulse — Nubes',
-  '/metar':        'SkyPulse — METAR',
-  '/niebla':       'SkyPulse — Niebla',
-  '/alertas':      'SkyPulse — Avisos de tormenta',
-  '/privacidad':   'SkyPulse — Política de privacidad',
-  '/datos':        'SkyPulse — De dónde salen los datos',
-  '/preguntale':   'SkyPulse — Preguntale a Mora',
-}
-
-/** Toda ruta real debe estar en TITLES: lo que no figura acá cae en el 404. */
 const NOT_FOUND_TITLE = 'SkyPulse — 404 · Visibilidad nula'
 
 /**
@@ -37,10 +15,28 @@ const NOT_FOUND_TITLE = 'SkyPulse — 404 · Visibilidad nula'
 const RUTAS_CON_BANDERA = new Set(['/preguntale'])
 const GALERIA_VISIBLE = leerConfigAsistente(import.meta.env).visible && import.meta.env.DEV
 
+/** La descripción de `index.html` es la de Inicio; acá se cambia por la de la página que se abre. */
+function escribirMeta(pathname: string): void {
+  document.querySelector('meta[name="description"]')?.setAttribute('content', descripcionDeRuta(pathname))
+  const canonica = canonicaDeRuta(pathname)
+  let enlace = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')
+  if (canonica === null) {
+    enlace?.remove()
+    return
+  }
+  if (!enlace) {
+    enlace = document.createElement('link')
+    enlace.rel = 'canonical'
+    document.head.append(enlace)
+  }
+  enlace.href = canonica
+}
+
 export function usePageTitle(): void {
   const location = useLocation()
 
   useEffect(() => {
-    document.title = tituloDeRuta(location.pathname, TITLES, NOT_FOUND_TITLE, RUTAS_CON_BANDERA, GALERIA_VISIBLE)
+    document.title = tituloDeRuta(location.pathname, TITULOS, NOT_FOUND_TITLE, RUTAS_CON_BANDERA, GALERIA_VISIBLE)
+    escribirMeta(location.pathname)
   }, [location.pathname])
 }
