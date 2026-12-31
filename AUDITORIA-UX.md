@@ -2,7 +2,7 @@
 
 - **Fecha:** 2026-12-31 (madrugada, hora argentina) · **Base:** `main` @ `9a38d71`
 - **Alcance:** producción (`https://skypulse-ar.vercel.app`), 21 pantallas y la 404, en celular (375×812) y escritorio (1280×800). Se midió sin tocar el código de la app.
-- **Estado al cierre del paso 3 (31/12/2026):** los 25 hallazgos están resueltos en el código. Los 13 del paso 3 se publican al fusionar su PR.
+- **Estado: auditoría cerrada (31/12/2026):** los 25 hallazgos están resueltos y publicados en producción (PR #239 a #242).
 - **No está probada con usuarios:** la prueba con 5 personas se canceló. La reemplaza un recorrido automático, que mide pasos pero no comprensión.
 - **Público prioritario:** persona común, en el celular y apurada (decisión del dueño del producto).
 - **Qué no repite:** lo funcional que ya cubrió [`AUDITORIA-E2E.md`](AUDITORIA-E2E.md) el 18/12/2026.
@@ -352,8 +352,11 @@ Los toques son los mismos que antes del paso 3. Por eso no se tocó el menú ni 
 
 ## Qué sigue
 
-1. Aprobar y fusionar el PR del paso 3.
-2. Si algún día hay gente disponible, [`GUION-PRUEBA-5-PERSONAS.md`](GUION-PRUEBA-5-PERSONAS.md) sirve tal como está. Con 2 personas ya se aprende algo.
+No quedan hallazgos abiertos.
+
+- **Comprobado en producción** el 31/12/2026, a 390 px: Inicio, Secado de ropa, Terremotos, Volcanes, Avisos y Lavar el auto cargan sin errores y sin textos de menos de 12 px.
+- **Queda a mano:** apagar GitHub Pages, donde sigue la última copia del mapa de presión.
+- **Prueba con personas:** si algún día hay gente disponible, [`GUION-PRUEBA-5-PERSONAS.md`](GUION-PRUEBA-5-PERSONAS.md) sirve tal como está. Con 2 personas ya se aprende algo.
 
 ## Cómo se midió
 

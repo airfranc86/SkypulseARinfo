@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { readdirSync, readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { formatNumber } from '../src/lib/formato.ts'
 import { dayText } from '../src/lib/dates.ts'
@@ -27,4 +28,16 @@ test('a day is written as in Previsión: relative name or weekday, plus the shor
   assert.equal(dayText('2026-12-31', '2026-12-31'), 'Hoy 31 dic')
   assert.equal(dayText('2027-01-01', '2026-12-31'), 'Mañana 1 ene')
   assert.equal(dayText('2027-01-02', '2026-12-31'), 'Sáb 2 ene')
+})
+
+test('every clock time is written in 24 hours, including the ones only a screen reader says', () => {
+  const src = new URL('../src/', import.meta.url)
+  const llamadas = readdirSync(src, { recursive: true, encoding: 'utf8' })
+    .filter((ruta) => /\.tsx?$/.test(ruta))
+    .flatMap((ruta) =>
+      [...readFileSync(new URL(ruta.replaceAll('\\', '/'), src), 'utf8').matchAll(/toLocaleTimeString\([^)]*\)/g)].map((m) => ({ ruta, texto: m[0] })),
+    )
+
+  assert.ok(llamadas.length >= 4, `se esperaban al menos 4 horas, hay ${llamadas.length}`)
+  assert.deepEqual(llamadas.filter(({ texto }) => !/hour12:\s*false/.test(texto)), [])
 })

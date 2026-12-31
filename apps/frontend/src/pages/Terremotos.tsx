@@ -74,7 +74,7 @@ function useSyncAnnouncement(dataUpdatedAt: number): string {
   return useMemo(() => {
     if (!dataUpdatedAt) return ''
     const time = new Date(dataUpdatedAt).toLocaleTimeString('es-AR', {
-      hour: '2-digit', minute: '2-digit', second: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
     })
     return `Datos actualizados a las ${time}`
   }, [dataUpdatedAt])
