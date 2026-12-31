@@ -1,6 +1,7 @@
 """Calculadores meteorológicos puros — sin I/O externo."""
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Literal
 
@@ -262,6 +263,11 @@ _WIND_DIR_MULTIPLIER: dict[str, float] = {
 }
 
 
+# Probabilidad de lluvia (%) desde la que tender deja de ser "ideal" y desde la que conviene otro día (criterio propio).
+LAUNDRY_RAIN_POSSIBLE_PCT = 30
+LAUNDRY_RAIN_LIKELY_PCT = 70
+
+
 def score_tender_ropa(
     temp_c: float | None,
     humidity: float | None,
@@ -419,12 +425,25 @@ def score_tender_ropa(
     if precip_mm is not None and precip_mm > 0:
         score = min(score, 74)
 
+    # Lluvia posible aunque el modelo no dé milímetros: se compara el porcentaje entero que ve la persona.
+    prob_shown = math.floor(precip_prob_pct + 0.5) if precip_prob_pct is not None else 0
+    rain_possible = prob_shown >= LAUNDRY_RAIN_POSSIBLE_PCT
+    rain_likely = prob_shown >= LAUNDRY_RAIN_LIKELY_PCT
+    if rain_possible:
+        score = min(score, 74)
+    if rain_likely:
+        score = min(score, 49)
+
     label, color = _label_and_color(score)
 
     if humidity is not None and humidity >= 80:
         headline = "Humedad excesiva — ropa no secará"
     elif humidity is not None and humidity >= 70:
         headline = "Humedad alta — secado muy lento"
+    elif rain_likely:
+        headline = "Lluvia probable — mejor otro día"
+    elif rain_possible and score >= 50:
+        headline = "Se puede tender, pero puede llover"
     elif score >= 75:
         headline = "Día ideal para tender"
     elif score >= 50:
@@ -453,6 +472,8 @@ def score_tender_ropa(
         reason = f"Factores favorables: {', '.join(factors)}."
     else:
         reason = "Condiciones desfavorables."
+    if rain_possible:
+        reason = f"Probabilidad de lluvia: {prob_shown}%. {reason}"
 
     return ToolResult(
         tool="tender-ropa",
@@ -486,6 +507,16 @@ def _format_mm(mm: float) -> str:
     return f"{text} mm"
 
 
+# Techos de deporte por sensación térmica: categorías del índice de calor del NWS (weather.gov/safety/heat-index).
+# 90 °F ("extreme caution"): golpe de calor posible con actividad física. 103 °F ("danger"): agotamiento probable.
+SPORT_HEAT_CAUTION_C = 32.0
+SPORT_HEAT_DANGER_C = 39.0
+# Bajo cero de sensación la página ya avisa riesgo de hipotermia: el puntaje la acompaña (criterio propio).
+SPORT_COLD_CAUTION_C = 0.0
+# Desde 8 la OMS recomienda no estar afuera en las horas del mediodía (who.int, "The ultraviolet (UV) index").
+SPORT_UV_AVOID = 8
+
+
 def score_hacer_deporte(
     temp_c: float | None,
     humidity: float | None,
@@ -493,13 +524,19 @@ def score_hacer_deporte(
     wind_speed_kmh: float | None,
     weather_code: int | None = None,
     cape_j_kg: float | None = None,
+    uv_index: float | None = None,
 ) -> ToolResult:
     """
     Calcula la aptitud para hacer deporte al aire libre.
     Temperatura ideal: 10-25 °C. Sin lluvia. Humedad baja. Viento moderado.
+    Techos por salud: sensación de 39 °C o más → "No apto"; de 32 °C o más, bajo cero o UV de 8 o más → "Regular".
     Veto duro: tormenta o riesgo de granizo detectado → "No apto" directo,
     sin importar qué tan buenos sean el resto de los factores.
     """
+    feels_like = (
+        compute_sensacion_termica(temp_c, humidity, wind_speed_kmh).feels_like_c if temp_c is not None else None
+    )
+
     if _has_storm_risk(weather_code, cape_j_kg):
         return ToolResult(
             tool="hacer-deporte",
@@ -512,6 +549,8 @@ def score_hacer_deporte(
             humidity=humidity,
             wind_speed=wind_speed_kmh,
             precip=precip,
+            feels_like=feels_like,
+            uv_index=uv_index,
         )
 
     score = 0
@@ -528,6 +567,17 @@ def score_hacer_deporte(
         penalties.append(f"Calor: {_format_decimal(max(round(temp_c, 1), 25.1))} °C, por encima del rango ideal")
     elif temp_c is not None:
         penalties.append(f"Frío: {_format_decimal(min(round(temp_c, 1), 9.9))} °C, por debajo del rango ideal")
+
+    extreme_heat = feels_like is not None and feels_like >= SPORT_HEAT_CAUTION_C
+    freezing = feels_like is not None and feels_like < SPORT_COLD_CAUTION_C
+    if (extreme_heat or freezing) and round(feels_like) != round(temp_c):
+        penalties.append(f"Sensación térmica de {round(feels_like)} °C")
+
+    # El índice UV se informa como entero: el puntaje usa el mismo número que muestra la pantalla.
+    uv_shown = math.floor(uv_index + 0.5) if uv_index is not None else None
+    high_uv = uv_shown is not None and uv_shown >= SPORT_UV_AVOID
+    if high_uv:
+        penalties.append(f"UV {uv_shown}, muy alto: mejor temprano o al atardecer")
 
     if humidity is not None and humidity < 70:
         score += 25
@@ -558,16 +608,25 @@ def score_hacer_deporte(
     if precip is not None and precip > 1:
         score = min(score, 49)
 
+    # Techos por salud: sumar puntos por "sin lluvia" y "viento suave" no compensa un calor peligroso.
+    dangerous_heat = feels_like is not None and feels_like >= SPORT_HEAT_DANGER_C
+    if extreme_heat or freezing or high_uv:
+        score = min(score, 49)
+    if dangerous_heat:
+        score = min(score, 20)
+
     label, color = _label_and_color(score)
 
-    if score >= 70:
+    if dangerous_heat:
+        headline = "Calor peligroso — no hagas deporte ahora"
+    elif label == "Excelente":
         headline = "Excelentes condiciones para salir"
-    elif score >= 40:
-        headline = "Condiciones aceptables para deporte"
-    elif score >= 20:
+    elif label == "Bueno":
+        headline = "Buenas condiciones, con algún cuidado"
+    elif label == "Regular":
         headline = "Condiciones regulares, tomá precauciones"
     else:
-        headline = "No es recomendable hacer deporte hoy"
+        headline = "No es recomendable hacer deporte ahora"
 
     sentences = [f"{penalty}." for penalty in penalties]
     if factors:
@@ -585,6 +644,8 @@ def score_hacer_deporte(
         humidity=humidity,
         wind_speed=wind_speed_kmh,
         precip=precip,
+        feels_like=feels_like,
+        uv_index=uv_index,
     )
 
 

@@ -39,10 +39,13 @@ from app.services.hourly_slots import current_temp_850
 from app.services.openmeteo import (
     DASHBOARD_HOURLY_DAYS,
     HourlyForecastExt,
+    MultiModelDailyData,
     get_hourly_forecast_ext,
+    get_multi_model_daily,
     peek_hourly_forecast_ext,
+    peek_multi_model_daily,
 )
-from app.services.tools_builder import daily_aggregates
+from app.services.tools_builder import daily_aggregates, with_consensus_temps
 from app.services.weather_aggregator import aggregate_current, peek_current_weather
 
 logger = logging.getLogger(__name__)
@@ -63,6 +66,34 @@ async def _hourly_or_503(lat: float, lon: float) -> HourlyForecastExt:
     if om is None or not om.timestamps:
         raise HTTPException(status_code=503, detail="forecast_unavailable")
     return om
+
+
+async def _hourly_and_consensus(lat: float, lon: float) -> tuple[HourlyForecastExt, MultiModelDailyData | None]:
+    """La serie horaria (obligatoria, 503 sin ella) y el consenso diario de Previsión, que pone la máxima y la mínima.
+
+    El consenso es un extra: si falla o no llega a tiempo, los días usan las temperaturas de la serie horaria.
+    Comparte la caché con el dashboard, así que no suma pedidos cuando la persona ya vio Previsión.
+    """
+    gathered = await gather_within(
+        settings.request_deadline_seconds,
+        {"hourly_forecast": get_hourly_series(lat, lon), "daily_forecast": get_multi_model_daily(lat, lon)},
+        fallbacks={
+            "hourly_forecast": lambda: peek_hourly_series(lat, lon),
+            "daily_forecast": lambda: peek_multi_model_daily(lat, lon),
+        },
+    )
+    om = gathered.values["hourly_forecast"]
+    if isinstance(om, SourceTimeout):
+        raise unavailable("forecast_unavailable", "hourly_forecast")
+    if isinstance(om, BaseException):
+        raise om
+    if om is None or not om.timestamps:
+        raise HTTPException(status_code=503, detail="forecast_unavailable")
+    daily = gathered.values["daily_forecast"]
+    if isinstance(daily, BaseException):
+        logger.warning("daily consensus unavailable for the tools: %s", type(daily).__name__)
+        daily = None
+    return om, daily
 
 
 # ---------------------------------------------------------------------------
@@ -268,8 +299,8 @@ async def get_lavar_coche(
     """
     logger.info("GET /lavar-coche lat=%.2f lon=%.2f", lat, lon)
 
-    om = await _hourly_or_503(lat, lon)
-    return CarWashForecastResponse(days=herramientas.lavar_coche_dias(om), source=SOURCE_OPENMETEO_FORECAST)
+    om, daily = await _hourly_and_consensus(lat, lon)
+    return CarWashForecastResponse(days=herramientas.lavar_coche_dias(om, daily), source=SOURCE_OPENMETEO_FORECAST)
 
 
 # ---------------------------------------------------------------------------
@@ -311,11 +342,11 @@ async def get_laundry_forecast_endpoint(
 ) -> LaundryForecastResponse:
     logger.info("GET /tender-ropa/forecast lat=%.2f lon=%.2f", lat, lon)
 
-    om = await _hourly_or_503(lat, lon)
+    om, daily = await _hourly_and_consensus(lat, lon)
 
     # Calcular score por día: temperatura máxima, humedad y viento medios, lluvia total del día
     days_result: list[LaundryDay] = []
-    for idx, day in enumerate(daily_aggregates(om, days=7)):
+    for idx, day in enumerate(with_consensus_temps(daily_aggregates(om, days=7), daily)):
         calc = calculators.score_tender_ropa(
             temp_c=day.temp_max_c,
             humidity=day.humidity_mean,

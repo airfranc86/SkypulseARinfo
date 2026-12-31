@@ -80,26 +80,6 @@ test('el alta y la prueba sí parsean el JSON de la respuesta', () => {
 
 // ── Lo que ya existía no cambia ──────────────────────────────────────────────
 
-test('postJson sigue igual para sus llamadores: sin tope, parsea el JSON, y lo siguen usando densidad y cizalladura', () => {
-  const original = [
-    'async function postJson<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {',
-    '  const url = new URL(`${BASE_URL}${path}`, window.location.origin)',
-    '  const res = await fetch(url.toString(), {',
-    "    method: 'POST',",
-    "    headers: { 'Content-Type': 'application/json' },",
-    '    body: JSON.stringify(body),',
-    '    signal,',
-    '  })',
-    '  if (!res.ok) await throwApiError(res)',
-    '  return res.json()',
-    '}',
-    '',
-  ].join('\n')
-  assert.equal(funcion('postJson<T>'), original)
-  assert.match(objetoApi, /densityAltitude: .*postJson<DensityAltitudeResponse>\('\/api\/v1\/aeronautica\/density-altitude', body, signal\)/s)
-  assert.match(objetoApi, /windShear: .*postJson<WindShearResponse>\('\/api\/v1\/aeronautica\/wind-shear', body, signal\)/s)
-})
-
 test('request (los GET) sigue con su tope de 30 s y su ApiError 504', () => {
   const peticion = funcion('request<T>')
   assert.match(peticion, /AbortSignal\.timeout\(REQUEST_TIMEOUT_MS\)/)

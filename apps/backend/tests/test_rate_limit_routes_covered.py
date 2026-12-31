@@ -84,7 +84,6 @@ def test_the_guard_actually_inspects_the_real_routes():
     assert len(paths) >= 20
     assert "/api/metar" in paths
     assert any(p.startswith("/api/alertas/") for p in paths)
-    assert any(p.startswith("/api/v1/aeronautica/") for p in paths)
 
 
 def test_health_and_docs_routes_stay_outside_the_guarded_prefix():

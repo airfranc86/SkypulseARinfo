@@ -17,6 +17,7 @@ import { ColdStartNotice, LoadError } from '@/components/ui/LoadError'
 import { isWaitingForColdStart } from '@/lib/loadError'
 import { ModelBadge } from '@/components/ui/ModelBadge'
 import { magnitudeInfo } from '@/lib/magnitude'
+import { distanceText, featuredQuake, type FeaturedQuake } from '@/lib/sismoDestacado'
 import { FadeContent } from '@/components/animated/FadeContent'
 import { ShatterText } from '@/components/animated/ShatterText'
 
@@ -204,15 +205,8 @@ export function Terremotos({ location }: Props) {
   const visibleEvents = showAll ? events : events.slice(0, 10)
   const hasMore = events.length > 10
 
-  const recentSignificant = events.find(e => {
-    const ageMs = Date.now() - new Date(e.occurred_at).getTime()
-    return ageMs < 2 * 60 * 60 * 1_000 && e.magnitude >= 4.5
-  }) ?? null
-  // FRA-103: siempre destacar algo (el más reciente) cuando no hay un evento
-  // "significativo" — pero solo el significativo usa el tratamiento urgente/pulsante,
-  // para no romper el principio de diseño "urgencia sin alarma" con sismos menores.
-  const heroEvent = recentSignificant ?? events[0] ?? null
-  const heroIsUrgent = heroEvent !== null && heroEvent === recentSignificant
+  // Sobre todos los del radio, no sobre los filtrados: es la respuesta a "¿hubo algo fuerte hoy?".
+  const featured = featuredQuake(allEvents, dataUpdatedAt)
 
   const rowStyle = (row: EarthquakeEvent): CSSProperties => {
     const { rowBg } = magnitudeInfo(row.magnitude)
@@ -302,7 +296,8 @@ export function Terremotos({ location }: Props) {
       {data && (
         <FadeContent>
           <div className="space-y-5">
-            {/* Escala de referencia al tope */}
+            {featured && <FeaturedQuakeCard featured={featured} placeLabel={location.label} />}
+
             <MagnitudeScaleBar activeMagnitude={maxMagNum} />
 
             <EarthquakeFilters filters={filters} onChange={setFilters} />
@@ -317,81 +312,6 @@ export function Terremotos({ location }: Props) {
                 />
               </ErrorBoundary>
             )}
-
-            {/* Hero: evento destacado — el significativo (< 2h, M ≥ 4.5) si hay uno,
-                si no, el más reciente igual, pero con tratamiento visual sobrio
-                (ver nota FRA-103 más arriba). */}
-            {heroEvent && (() => {
-              const { textColor, dotColor, fontSize, glow } = magnitudeInfo(heroEvent.magnitude)
-              const source: 'usgs' | 'emsc' = heroEvent.source === 'emsc' ? 'emsc' : 'usgs'
-              return (
-                <div
-                  className="relative rounded-xl px-4 py-3.5 flex items-center gap-4"
-                  style={{
-                    background: heroIsUrgent ? 'rgba(224,85,69,0.08)' : 'var(--color-card)',
-                    border: heroIsUrgent ? '1px solid rgba(224,85,69,0.28)' : '1px solid var(--color-border)',
-                  }}
-                >
-                  <ModelBadge model={source} variant="inline" />
-                  {/* Dot — pulsante solo para el evento urgente */}
-                  <div className="relative shrink-0" style={{ width: 12, height: 12 }}>
-                    {heroIsUrgent && (
-                      <span
-                        className="animate-ping absolute inline-flex h-full w-full rounded-full"
-                        style={{ background: dotColor, opacity: 0.55 }}
-                      />
-                    )}
-                    <span
-                      className="relative inline-flex rounded-full"
-                      style={{
-                        width: 12, height: 12,
-                        background: dotColor,
-                        boxShadow: heroIsUrgent && glow ? `0 0 8px 3px ${dotColor}88` : undefined,
-                      }}
-                    />
-                  </div>
-                  <div className="flex-1 min-w-0 pr-16">
-                    <p style={{ fontSize: '0.6rem', textTransform: 'uppercase', letterSpacing: '0.12em', color: heroIsUrgent ? 'var(--color-warn)' : 'var(--color-muted-foreground)', marginBottom: 2 }}>
-                      {heroIsUrgent ? 'Evento reciente' : 'Último sismo registrado'}
-                    </p>
-                    <p style={{ color: textColor, fontSize, fontWeight: 700, lineHeight: 1.2 }}>
-                      M {heroEvent.magnitude.toFixed(1)} · {translatePlace(heroEvent.place)}
-                    </p>
-                    <p style={{ fontSize: '0.7rem', color: 'var(--color-muted-foreground)', marginTop: 2 }}>
-                      {relativeTime(heroEvent.occurred_at)}
-                      {' ('}{localTime(heroEvent.occurred_at)}{')'}
-                      {' · '}
-                      {depthLabel(heroEvent.depth_km)}
-                      {' · '}
-                      {heroEvent.distance_km.toFixed(0)} km de distancia
-                    </p>
-                    <div className="mt-1.5 flex items-center gap-3 flex-wrap">
-                      <a
-                        href={mapsUrl(heroEvent.lat, heroEvent.lon)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`Ver ${translatePlace(heroEvent.place)} en Google Maps`}
-                        className="inline-flex items-center gap-1 text-xs font-medium hover:opacity-80"
-                        style={{ color: textColor }}
-                      >
-                        <MapPin size={12} aria-hidden="true" />
-                        Ver en el mapa
-                      </a>
-                      <a
-                        href={heroEvent.usgs_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`Ver detalle oficial del evento en ${source === 'emsc' ? 'EMSC' : 'USGS'}`}
-                        className="inline-flex items-center gap-1 text-xs font-medium hover:opacity-80"
-                        style={{ color: 'var(--color-muted-foreground)' }}
-                      >
-                        Ver detalle ({source === 'emsc' ? 'EMSC' : 'USGS'})
-                      </a>
-                    </div>
-                  </div>
-                </div>
-              )
-            })()}
 
             {/* Desktop/tablet: tabla completa */}
             <div className="hidden sm:block">
@@ -501,6 +421,89 @@ export function Terremotos({ location }: Props) {
         </FadeContent>
       )}
     </div>
+  )
+}
+
+const FEATURED_HEADING = {
+  strongest: 'El más fuerte de las últimas 24 horas',
+  latest: 'Último sismo registrado',
+} as const
+
+/** El sismo destacado, arriba de todo: el más fuerte de 24 h (M 4,5 o más) o, si no hubo, el más reciente. */
+function FeaturedQuakeCard({ featured, placeLabel }: { featured: FeaturedQuake<EarthquakeEvent>; placeLabel: string }) {
+  const { event, kind, urgent, latest, noStrongToday } = featured
+  const { textColor, dotColor, glow } = magnitudeInfo(event.magnitude)
+  const source: 'usgs' | 'emsc' = event.source === 'emsc' ? 'emsc' : 'usgs'
+  const strong = kind === 'strongest'
+  const muted = { color: 'var(--color-muted-foreground)' }
+  return (
+    <section
+      aria-label="Sismo destacado"
+      className="rounded-xl px-4 py-4"
+      style={{
+        background: strong ? 'rgba(224,85,69,0.08)' : 'var(--color-card)',
+        border: strong ? '1px solid rgba(224,85,69,0.35)' : '1px solid var(--color-border)',
+      }}
+    >
+      <p className="flex items-center gap-2 text-xs font-semibold" style={strong ? { color: 'var(--color-foreground)' } : muted}>
+        {/* El punto pulsa solo si es fuerte y de menos de 2 h */}
+        <span className="relative inline-flex size-3 shrink-0" aria-hidden="true">
+          {urgent && (
+            <span
+              className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full"
+              style={{ background: dotColor, opacity: 0.55 }}
+            />
+          )}
+          <span
+            className="relative inline-flex size-3 rounded-full"
+            style={{ background: dotColor, boxShadow: urgent && glow ? `0 0 8px 3px ${dotColor}88` : undefined }}
+          />
+        </span>
+        {FEATURED_HEADING[kind]}
+      </p>
+      <p className="mt-2 leading-tight" style={{ color: textColor, fontWeight: 700 }}>
+        <span className="text-3xl tabular-nums">M {event.magnitude.toFixed(1)}</span>
+        <span className="block text-base">{translatePlace(event.place)}</span>
+      </p>
+      <p className="mt-1.5 text-base font-semibold" style={{ color: 'var(--color-foreground)' }}>
+        {distanceText(event.distance_km, placeLabel)}
+      </p>
+      <p className="mt-0.5 text-sm" style={muted}>
+        {relativeTime(event.occurred_at)} ({localTime(event.occurred_at)}) · {depthLabel(event.depth_km)}
+      </p>
+      <div className="mt-1 flex flex-wrap items-center gap-x-4">
+        <a
+          href={mapsUrl(event.lat, event.lon)}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Ver ${translatePlace(event.place)} en Google Maps`}
+          className="inline-flex min-h-11 items-center gap-1 text-sm font-medium underline underline-offset-4 hover:opacity-80"
+          style={{ color: 'var(--color-foreground)' }}
+        >
+          <MapPin size={14} aria-hidden="true" />
+          Ver en el mapa
+        </a>
+        <a
+          href={event.usgs_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-11 items-center text-sm underline underline-offset-4 hover:opacity-80"
+          style={muted}
+        >
+          Ver detalle ({source === 'emsc' ? 'EMSC' : 'USGS'})
+        </a>
+      </div>
+      {latest && (
+        <p className="mt-1 border-t pt-2.5 text-sm" style={{ ...muted, borderColor: 'var(--color-border)' }}>
+          Último registrado: M {latest.magnitude.toFixed(1)} · {translatePlace(latest.place)} · {relativeTime(latest.occurred_at)}
+        </p>
+      )}
+      {noStrongToday && (
+        <p className="mt-1 border-t pt-2.5 text-sm" style={{ color: 'var(--color-foreground)', borderColor: 'var(--color-border)' }}>
+          Ningún sismo de M 4.5 o más en las últimas 24 horas.
+        </p>
+      )}
+    </section>
   )
 }
 

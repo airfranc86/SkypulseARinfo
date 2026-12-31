@@ -13,15 +13,6 @@ const FILES = [
   'src/pages/CotaDeNieve.tsx',
   'src/pages/Incendios.tsx',
   'src/pages/HacerDeporte.tsx',
-  'src/pages/MapaPresion.tsx',
-  'src/components/mapa/IsobarMap.tsx',
-  'src/components/mapa/CiudadesDelMapa.tsx',
-  'src/lib/mapa/ciudades.ts',
-  'src/components/mapa/HourSlider.tsx',
-  'src/hooks/useIsobaras.ts',
-  'src/components/mapa/MeasureTool.tsx',
-  'src/lib/medicion/panel.ts',
-  'src/lib/medicion/etiquetas.ts',
 ]
 
 for (const file of FILES) {

@@ -12,9 +12,12 @@ import {
   SPORT_DANGER_TEXT,
   rainIndicatorText,
   scoredHumidity,
+  scoredOr,
   scoredWindSpeed,
   severityPrefix,
   sportDetail,
+  thermalWarning,
+  uvWarning,
 } from '@/lib/sportBlock'
 
 interface SportBlockProps {
@@ -49,13 +52,14 @@ export function SportBlock({ lat, lon, current, hourlyEntries }: SportBlockProps
         h.convective_risk === 'severe'
     ) ?? false
 
-  const feelsLike = current?.feels_like_c ?? data.temp
+  // La sensación y el UV que puntúan (los de esta hora). `current.uv_index` es la máxima del día.
+  const feelsLike = scoredOr(data.feels_like, current?.feels_like_c ?? data.temp)
   // La humedad que puntúa (como el viento), no la observada: ver scoredHumidity.
   const humidity = scoredHumidity(data.humidity, current?.humidity)
   // El viento que puntúa (serie horaria), no el observado: ver scoredWindSpeed.
   const windSpeed = scoredWindSpeed(data.wind_speed, current?.wind_speed_kmh)
   const windDir = current?.wind_dir_cardinal ?? null
-  const uvIndex = current?.uv_index ?? null
+  const uvIndex = scoredOr(data.uv_index, current?.uv_index)
   const isDay = current?.is_day ?? true
 
   // Sun context chip
@@ -66,8 +70,10 @@ export function SportBlock({ lat, lon, current, hourlyEntries }: SportBlockProps
   // Lluvia según el backend: mismos mm y misma ventana (12 h) que el puntaje.
   const rainText = rainIndicatorText(data.precip)
 
-  // Build actionable indicators
-  const indicators: Indicator[] = []
+  // Build actionable indicators: first what caps the score (heat, cold, UV)
+  const indicators: Indicator[] = [thermalWarning(feelsLike), uvWarning(uvIndex)]
+    .filter(w => w !== null)
+    .map(w => ({ icon: SPORT_FACTOR_ICON_CODES[w.kind], text: w.text, severity: w.severity }))
 
   if (humidity !== null && humidity > 80) {
     indicators.push({
@@ -77,33 +83,11 @@ export function SportBlock({ lat, lon, current, hourlyEntries }: SportBlockProps
     })
   }
 
-  if (uvIndex !== null && uvIndex > 7) {
-    indicators.push({
-      icon: SPORT_FACTOR_ICON_CODES.uv,
-      text: `UV ${Math.round(uvIndex)} — protector solar obligatorio`,
-      severity: uvIndex > 9 ? 'danger' : 'warning',
-    })
-  }
-
   if (windSpeed !== null && windSpeed > 35) {
     indicators.push({
       icon: SPORT_FACTOR_ICON_CODES.wind,
       text: `Viento ${Math.round(windSpeed)} km/h${windDir ? ` del ${windDir}` : ''} — mayor esfuerzo`,
       severity: windSpeed > 50 ? 'danger' : 'warning',
-    })
-  }
-
-  if (feelsLike !== null && feelsLike < 0) {
-    indicators.push({
-      icon: SPORT_FACTOR_ICON_CODES.cold,
-      text: `Sensación de ${Math.round(feelsLike)}°C — riesgo de hipotermia`,
-      severity: 'danger',
-    })
-  } else if (feelsLike !== null && feelsLike > 38) {
-    indicators.push({
-      icon: SPORT_FACTOR_ICON_CODES.heat,
-      text: `Sensación de ${Math.round(feelsLike)}°C — riesgo de golpe de calor`,
-      severity: 'danger',
     })
   }
 
@@ -166,6 +150,10 @@ export function SportBlock({ lat, lon, current, hourlyEntries }: SportBlockProps
         </div>
       ) : (
         <>
+          <p className="text-sm font-medium" style={{ color: 'var(--color-foreground)' }}>
+            {data.headline}
+          </p>
+
           {/* Feels like — protagonist */}
           <div>
             <p

@@ -37,10 +37,12 @@ const CARD_MIN_HEIGHT = 'min-h-[22rem] sm:min-h-[19rem]'
 interface Props {
   location: LocationState | null
   isFallback: boolean
+  onDetectLocation: () => void
+  geoLoading: boolean
 }
 
 /** The landing "now": city, temperature, one-line headline, source and update time. */
-export function NowCard({ location, isFallback }: Props) {
+export function NowCard({ location, isFallback, onDetectLocation, geoLoading }: Props) {
   // Same query (and queryKey) as /prevision: going there afterwards reuses this response.
   const { data, isFetching, error, refetch, failureCount, failureReason } = useWeatherDashboard(
     location?.lat ?? null,
@@ -62,13 +64,13 @@ export function NowCard({ location, isFallback }: Props) {
 
   return (
     <section aria-label="El tiempo ahora">
-      {notice && <FallbackCityNotice notice={notice} />}
+      {notice && <FallbackCityNotice notice={notice} onDetectLocation={onDetectLocation} geoLoading={geoLoading} />}
       <div
         className={`flex flex-col rounded-2xl p-5 sm:p-6 ${CARD_MIN_HEIGHT}`}
         style={{ background: 'var(--color-card)', border: '1px solid rgba(200,168,75,0.18)' }}
         aria-busy={state === 'loading' || state === 'waking' || state === 'retrying'}
       >
-        <CityButton label={location?.label ?? null} />
+        <CityButton label={location?.label ?? null} showAction={!notice} />
         <div className="mt-3 flex flex-1 flex-col">
           {state === 'data' ? (
             data && <NowData data={data} />
@@ -82,8 +84,8 @@ export function NowCard({ location, isFallback }: Props) {
   )
 }
 
-/** City name as a control: it opens the header search ("ciudad editable"). */
-function CityButton({ label }: { label: string | null }) {
+/** City name as a control: it opens the header search. `showAction` is off when the notice above already offers it. */
+function CityButton({ label, showAction }: { label: string | null; showAction: boolean }) {
   if (!label) {
     return (
       <div className="h-11 flex items-center">
@@ -100,7 +102,10 @@ function CityButton({ label }: { label: string | null }) {
     >
       <MapPin size={18} strokeWidth={1.75} className="shrink-0" style={{ color: 'var(--color-primary)' }} aria-hidden="true" />
       <span className="truncate text-base font-medium" style={{ color: 'var(--color-foreground)' }}>{label}</span>
-      <Pencil size={14} strokeWidth={1.75} className="shrink-0" style={{ color: 'var(--color-muted-foreground)' }} aria-hidden="true" />
+      <span className="inline-flex shrink-0 items-center gap-1 text-sm underline underline-offset-4" style={{ color: 'var(--color-primary)' }}>
+        <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
+        {showAction && CHANGE_CITY_LABEL}
+      </span>
     </button>
   )
 }

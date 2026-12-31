@@ -47,7 +47,7 @@ _DAILY_FIELDS = _names(
 _HOURLY_FIELDS = _names(
     "temperature_2m,precipitation,precipitation_probability,wind_speed_10m,weather_code,is_day,"
     "freezing_level_height,wind_gusts_10m,cape,temperature_850hPa,relative_humidity_2m,cloud_cover,"
-    "wind_direction_10m"
+    "wind_direction_10m,uv_index"
 )
 _NIEBLA_HOURLY_FIELDS = _names(
     "visibility,relative_humidity_2m,dew_point_2m,temperature_2m,wind_speed_10m,weather_code"

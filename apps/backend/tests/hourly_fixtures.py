@@ -37,6 +37,7 @@ def make_hourly(
         "humidities": [50.0] * hours,
         "cloud_covers": [10.0] * hours,
         "freezing_level_heights_m": [3000.0] * hours,
+        "uv_indexes": [0.0] * hours,
     }
     for name, by_hour in overrides.items():
         for hour, value in by_hour.items():

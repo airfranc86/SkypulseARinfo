@@ -118,7 +118,7 @@ export function LaundryDayCard({
               💧 {Math.round(day.humidity)}%
             </span>
             <span className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
-              💨 {day.wind_speed_kmh.toFixed(0)} km/h
+              💨 {day.wind_speed_kmh.toFixed(0)} km/h promedio
             </span>
             {showPrecipChip && (
               <span className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>

@@ -131,7 +131,7 @@ export function seccionesPrivacidad(
     {
       titulo: 'Qué datos recolectamos',
       parrafos: [
-        'SkyPulse no tiene registro de usuarios ni formularios que pidan nombre, email o teléfono. El único dato personal que puede usarse es tu ubicación geográfica (latitud/longitud), y es opcional: se pide vía el permiso de geolocalización del navegador, solo para mostrarte clima, terremotos y demás datos cerca tuyo. Podés rechazar el permiso y buscar tu ciudad manualmente.',
+        'SkyPulse no tiene registro de usuarios ni formularios que pidan nombre, email o teléfono. El único dato personal que puede usarse es tu ubicación geográfica (latitud/longitud), y es opcional: el navegador te pide el permiso solo cuando tocás «Usar mi ubicación», para mostrarte clima, terremotos y demás datos cerca tuyo. Podés rechazar el permiso y buscar tu ciudad manualmente.',
         'Si activás los avisos en el celular (también opcional), se guarda además lo que se explica en la sección «Avisos en el celular (opcional)».',
       ],
     },
@@ -165,13 +165,13 @@ export function seccionesPrivacidad(
     {
       titulo: 'Servicios externos que consultamos',
       parrafos: [
-        'Los datos meteorológicos y sísmicos que mostramos vienen de fuentes públicas: SMN, USGS, EMSC y Open-Meteo. Nuestro servidor consulta esas APIs con las coordenadas que elegiste, pero no les enviamos ningún otro dato tuyo. El botón de contribución de Cafecito se carga desde su servidor (cdn.cafecito.app), por lo que ese servicio recibe tu dirección IP cuando se muestra la página.',
+        'Los datos meteorológicos y sísmicos que mostramos vienen de SMN, USGS, EMSC, Open-Meteo, Aviation Weather Center (NOAA), CheckWX y OAVV-SEGEMAR. Nuestro servidor consulta esas APIs con las coordenadas que elegiste, pero no les enviamos ningún otro dato tuyo. El botón de contribución de Cafecito se carga desde su servidor (cdn.cafecito.app), por lo que ese servicio recibe tu dirección IP cuando se muestra la página.',
       ],
     },
     {
       titulo: 'Tus opciones',
       parrafos: [
-        'Podés borrar la ubicación guardada y las cookies de analítica en cualquier momento desde la configuración de tu navegador. Al hacerlo, SkyPulse vuelve a pedirte el permiso de ubicación y a mostrar el banner de cookies en tu próxima visita.',
+        'Podés borrar la ubicación guardada y las cookies de analítica en cualquier momento desde la configuración de tu navegador. Al hacerlo, SkyPulse vuelve a mostrar Buenos Aires hasta que elijas una ciudad, y también el banner de cookies en tu próxima visita.',
         'Si activaste los avisos en el celular, podés desactivarlos cuando quieras desde /alertas.',
       ],
     },

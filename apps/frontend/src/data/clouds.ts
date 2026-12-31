@@ -146,7 +146,7 @@ export const CLOUDS: readonly CloudItem[] = [
     badgeLabel: 'Posible tormenta en horas cálidas',
     imgSrc: '/fotos/altocumulos.webp',
     imgAlt: 'Altocúmulos — pequeños copos de nubes blancas dispersos en un cielo azul',
-    description: 'Parches y rollos grises y blancos a media altura. Los Ac castellanus — los que tienen pequeñas torres hacia arriba — son el aviso clásico de tormenta vespertina. Si los ves a la mañana de un día caluroso, guardá el paraguas para la tarde.',
+    description: 'Parches y rollos grises y blancos a media altura. Los Ac castellanus — los que tienen pequeñas torres hacia arriba — son el aviso clásico de tormenta vespertina. Si los ves a la mañana de un día caluroso, llevá paraguas: puede haber tormenta a la tarde.',
     observeTip: 'mañanas de verano — los castellanus son más visibles antes de que el sol caliente el suelo',
     aeroText: 'Los Ac castellanus matinales son indicador de inestabilidad convectiva: alta probabilidad de Cb en horas cálidas. Los despachos los toman como señal de alerta para rutas de tarde.',
     curiosity: 'Regla de campo: Ac castellanus por la mañana = tormenta vespertina casi garantizada en días calurosos con humedad.',

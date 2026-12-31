@@ -112,11 +112,11 @@ function DayRow({ day }: { day: CarWashDay }) {
             💧 {Math.round(day.humidity)}%
           </span>
           <span className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
-            💨 {day.wind_speed_kmh.toFixed(0)}km/h
+            💨 hasta {day.wind_speed_kmh.toFixed(0)} km/h
           </span>
           {day.precip_mm > 0 && (
             <span className="text-xs" style={{ color: 'var(--color-info)' }}>
-              🌧 {day.precip_mm.toFixed(1)}mm
+              🌧 {day.precip_mm.toFixed(1).replace('.', ',')} mm
             </span>
           )}
         </div>

@@ -13,11 +13,12 @@ from datetime import timedelta
 import pytest
 
 from app.services import herramientas
+from app.services.asistente import fuentes_cache
 from app.services.asistente.enrutador import Ruta, enrutar
 from app.services.asistente.hoja_datos import armar_hoja
 from app.services.asistente.modelo import ModeloFalso
 from app.services.asistente.verificador import verificar
-from app.services.openmeteo import merge_hourly_ecmwf
+from app.services.openmeteo import DailyForecastDataExt, MultiModelDailyData, merge_hourly_ecmwf
 from tests.asistente.test_fuentes_cache import (  # noqa: F401  (los fixtures se usan por nombre)
     AHORA,
     PEDIDO_A_LAS,
@@ -177,3 +178,22 @@ async def test_sin_datos_la_respuesta_dice_que_no_los_tiene(sin_red):
     hoja = armar_hoja(ruta, await _obtener(ruta.bloques), AHORA)
     assert hoja.datos["herramienta:tender"] == {"estado": "sin_dato"}
     assert "No tengo datos" in await ModeloFalso().generar("x", hoja)
+
+
+# --- Una sola máxima (AUDITORIA-UX.md, U05) -------------------------------------------------------------------------------
+
+async def test_mora_da_la_misma_maxima_que_prevision(sin_red, monkeypatch):
+    """La serie dice 20 °C; las tarjetas de Previsión, 26: Mora tiene que decir 26 en los días y al lavar el auto."""
+    dia = DailyForecastDataExt(**{
+        **{campo: [None] for campo in DailyForecastDataExt.__dataclass_fields__},
+        "dates": ["2026-09-19"], "temp_max": [26.0], "temp_min": [12.0], "fetched_at": PEDIDO_A_LAS,
+    })
+    consenso = MultiModelDailyData(
+        models={"ecmwf_ifs025": dia}, consensus_pct_per_day=[100.0], rain_consensus_per_day=["all_agree_dry"],
+    )
+    monkeypatch.setattr(fuentes_cache, "peek_multi_model_daily", lambda *_a, **_k: consenso)
+    await _sembrar(_serie_con())
+    f = await _obtener(["dias", "herramienta:lavar_auto"])
+    assert (f.dias[0].temp_max_c, f.dias[0].temp_min_c) == (26.0, 12.0)
+    assert f.dias[1].temp_max_c == 20.0  # sin consenso para mañana queda la de la serie
+    assert f.herramientas["lavar_auto"].temp == 26.0

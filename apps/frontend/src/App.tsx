@@ -2,7 +2,7 @@ import {
   lazy, Suspense, useEffect, useMemo, useState, useSyncExternalStore,
   type MouseEvent as ReactMouseEvent, type ReactNode,
 } from 'react'
-import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider, QueryCache } from '@tanstack/react-query'
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
 import { Analytics } from '@vercel/analytics/react'
@@ -14,6 +14,9 @@ import { useGTMPageView } from '@/hooks/useGTMPageView'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useRenovarAvisos } from '@/hooks/useRenovarAvisos'
 import { LocationPicker } from '@/components/LocationPicker'
+import { FallbackCityNotice } from '@/components/landing/FallbackCityNotice'
+import { fallbackNotice } from '@/lib/landingNow'
+import { showsFallbackNotice } from '@/lib/ubicacion'
 import { CampanaAvisos } from '@/components/alertas/CampanaAvisos'
 import { leerConfigAlertas } from '@/lib/alertas/config'
 import { leerConfigAsistente } from '@/lib/asistente/config'
@@ -47,7 +50,6 @@ const Terremotos  = lazy(() => import('@/pages/Terremotos').then(m => ({ default
 const LavarCoche  = lazy(() => import('@/pages/LavarCoche').then(m => ({ default: m.LavarCoche })))
 const Lluvias     = lazy(() => import('@/pages/Lluvias').then(m => ({ default: m.Lluvias })))
 const Radar       = lazy(() => import('@/pages/Radar').then(m => ({ default: m.Radar })))
-const MapaPresion = lazy(() => import('@/pages/MapaPresion').then(m => ({ default: m.MapaPresion })))
 const Desastres   = lazy(() => import('@/pages/Desastres').then(m => ({ default: m.Desastres })))
 const Nubes       = lazy(() => import('@/pages/Nubes').then(m => ({ default: m.Nubes })))
 const Metar       = lazy(() => import('@/pages/Metar').then(m => ({ default: m.Metar })))
@@ -55,8 +57,6 @@ const Volcanes    = lazy(() => import('@/pages/Volcanes').then(m => ({ default: 
 const Incendios   = lazy(() => import('@/pages/Incendios').then(m => ({ default: m.Incendios })))
 const Niebla        = lazy(() => import('@/pages/Niebla').then(m => ({ default: m.Niebla })))
 const HacerDeporte  = lazy(() => import('@/pages/HacerDeporte').then(m => ({ default: m.HacerDeporte })))
-const AltitudDensidad = lazy(() => import('@/pages/AltitudDensidad').then(m => ({ default: m.AltitudDensidad })))
-const Cizalladura = lazy(() => import('@/pages/Cizalladura').then(m => ({ default: m.Cizalladura })))
 const Alertas       = lazy(() => import('@/pages/Alertas').then(m => ({ default: m.Alertas })))
 const Privacidad    = lazy(() => import('@/pages/Privacidad').then(m => ({ default: m.Privacidad })))
 const DatosFuentes  = lazy(() => import('@/pages/DatosFuentes').then(m => ({ default: m.DatosFuentes })))
@@ -301,17 +301,22 @@ function AppHeader({ navBadges, geoLoading, geoError, selectCity, detectLocation
   )
 }
 
-function AppRoutes({ location, isFallback }: Pick<LocationState, 'location' | 'isFallback'>) {
+type AppRoutesProps = Pick<LocationState, 'location' | 'isFallback' | 'geoLoading' | 'detectLocation'>
+
+function AppRoutes({ location, isFallback, geoLoading, detectLocation }: AppRoutesProps) {
+  const { pathname } = useLocation()
+  const notice = showsFallbackNotice(pathname) ? fallbackNotice(location, isFallback) : null
   return (
     <main
       id={MAIN_ID}
       tabIndex={-1}
       className="flex-1 max-w-5xl mx-auto w-full px-4 py-6 max-[1088px]:overflow-x-clip focus:outline-none"
     >
+      {notice && <FallbackCityNotice notice={notice} onDetectLocation={detectLocation} geoLoading={geoLoading} />}
       <ErrorBoundary fallbackMessage="Algo falló al mostrar esta página.">
         <Suspense fallback={<div className="flex items-center justify-center h-40 text-[var(--color-muted-foreground)]">Cargando…</div>}>
           <Routes>
-            <Route path="/" element={<Landing location={location} isFallback={isFallback} />} />
+            <Route path="/" element={<Landing location={location} isFallback={isFallback} onDetectLocation={detectLocation} geoLoading={geoLoading} />} />
             <Route path="/prevision" element={<PrevisionClima location={location} />} />
             {/* Con tilde, como se escribe a mano. */}
             <Route path="/previsión" element={<Navigate to="/prevision" replace />} />
@@ -326,13 +331,10 @@ function AppRoutes({ location, isFallback }: Pick<LocationState, 'location' | 'i
             <Route path="/lavar-coche" element={<Navigate to="/lavar-auto" replace />} />
             <Route path="/lluvias" element={<Lluvias />} />
             <Route path="/radar" element={<Radar />} />
-            <Route path="/mapa" element={<MapaPresion location={location} />} />
             <Route path="/desastres" element={<Desastres />} />
             <Route path="/nubes" element={<Nubes />} />
             <Route path="/metar" element={<Metar />} />
             <Route path="/niebla" element={<Niebla location={location} />} />
-            <Route path="/altitud-de-densidad" element={<AltitudDensidad />} />
-            <Route path="/cizalladura" element={<Cizalladura location={location} />} />
             <Route path="/alertas" element={<Alertas location={location} config={CONFIG_ALERTAS} />} />
             <Route path="/privacidad" element={<Privacidad />} />
             <Route path={DATA_PAGE_PATH} element={<DatosFuentes />} />
@@ -409,7 +411,7 @@ function RootLayout(props: RootLayoutProps) {
         selectCity={selectCity}
         detectLocation={detectLocation}
       />
-      <AppRoutes location={location} isFallback={isFallback} />
+      <AppRoutes location={location} isFallback={isFallback} geoLoading={geoLoading} detectLocation={detectLocation} />
       <AppFooter />
       <ScrollToTopBubble />
       {CONFIG_ASISTENTE.visible && (

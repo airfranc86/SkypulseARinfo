@@ -28,6 +28,9 @@ class ToolResult(BaseModel):
     humidity: float | None = None
     wind_speed: float | None = None
     precip: float | None = None
+    # Solo deporte: lo que usó el puntaje, para que la pantalla muestre el mismo dato.
+    feels_like: float | None = None
+    uv_index: float | None = None
     # Origen del forecast usado: "openmeteo" | "unknown"
     source: str = "unknown"
 

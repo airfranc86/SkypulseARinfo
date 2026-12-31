@@ -9,17 +9,19 @@ import { GROUP_HEADING, TOOL_FAMILIES, type Tool, type ToolFamily } from '@/lib/
 
 interface LandingProps {
   location: LocationState | null
-  /** The city on screen is the Buenos Aires fallback (no saved city, location denied or unavailable). */
+  /** The city on screen is the Buenos Aires default (nobody chose a city nor shared the location). */
   isFallback: boolean
+  onDetectLocation: () => void
+  geoLoading: boolean
 }
 
-export function Landing({ location, isFallback }: LandingProps) {
+export function Landing({ location, isFallback, onDetectLocation, geoLoading }: LandingProps) {
   return (
     <div className="relative pb-8">
       {/* "Now" first (FRA-333, direction A): the city's weather and the everyday decisions.
           Outside FadeContent so it shows at once and the skeleton never fades in. */}
       <div className="relative">
-        <NowCard location={location} isFallback={isFallback} />
+        <NowCard location={location} isFallback={isFallback} onDetectLocation={onDetectLocation} geoLoading={geoLoading} />
         <DecisionShortcuts />
       </div>
 

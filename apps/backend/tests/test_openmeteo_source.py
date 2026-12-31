@@ -539,7 +539,7 @@ _DAILY_CSV = (
 _HOURLY_CSV = (
     "temperature_2m,precipitation,precipitation_probability,wind_speed_10m,weather_code,is_day,"
     "freezing_level_height,wind_gusts_10m,cape,temperature_850hPa,relative_humidity_2m,cloud_cover,"
-    "wind_direction_10m"
+    "wind_direction_10m,uv_index"
 )
 _ECMWF_HOURLY_CSV = "precipitation,wind_gusts_10m,wind_speed_10m,wind_direction_10m,weather_code,cape"
 _GFS, _ECMWF = "gfs_seamless", "ecmwf_ifs025"
