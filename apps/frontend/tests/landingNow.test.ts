@@ -12,7 +12,6 @@ import {
   describeUpdatedAt,
   fallbackNotice,
   isFallbackLocation,
-  locationAfterGeoFailure,
   nowAttribution,
   nowFooter,
   nowFooterFor,
@@ -31,26 +30,11 @@ const plain = (text: string) => text.replaceAll(NBSP, ' ')
 
 const savedCity = { lat: -31.4201, lon: -64.1888, label: 'Córdoba', source: 'city' as const }
 
-test('a saved city wins over the fallback when location is denied', () => {
-  const loc = locationAfterGeoFailure(savedCity)
-  assert.equal(loc, savedCity)
-  assert.equal(isFallbackLocation(loc), false)
-})
-
-test('a saved GPS location is kept and is not the fallback', () => {
-  const gps = { lat: -32.89, lon: -68.83, label: 'Mendoza', source: 'gps' as const }
-  assert.equal(locationAfterGeoFailure(gps), gps)
-  assert.equal(isFallbackLocation(gps), false)
-})
-
-test('no saved city and permission denied: Buenos Aires, marked as fallback', () => {
-  const loc = locationAfterGeoFailure(null)
-  assert.equal(loc.label, 'Buenos Aires')
-  assert.equal(loc.lat, -34.6037)
-  assert.equal(loc.lon, -58.3816)
-  assert.equal(loc.source, 'fallback')
-  assert.equal(isFallbackLocation(loc), true)
-  assert.equal(FALLBACK_LOCATION.source, 'fallback')
+test('a chosen city or a GPS location is not the fallback; the default is Buenos Aires and is marked', () => {
+  assert.equal(isFallbackLocation(savedCity), false)
+  assert.equal(isFallbackLocation({ source: 'gps' }), false)
+  assert.equal(isFallbackLocation(FALLBACK_LOCATION), true)
+  assert.deepEqual(FALLBACK_LOCATION, { lat: -34.6037, lon: -58.3816, label: 'Buenos Aires', source: 'fallback' })
 })
 
 test('a fallback saved on an earlier visit is still the fallback', () => {
@@ -64,12 +48,12 @@ test('an old entry without source counts as a saved city (origin unknown, no gue
 
 // ── Fallback line ────────────────────────────────────────────────────────────
 
-test('the fallback line reads "Mostrando Buenos Aires · Cambiar ciudad"', () => {
-  const notice = fallbackNotice(FALLBACK_LOCATION, true)
-  assert.ok(notice)
-  assert.equal(notice.lead, 'Mostrando Buenos Aires')
-  assert.equal(notice.action, CHANGE_CITY_LABEL)
-  assert.equal(notice.text, 'Mostrando Buenos Aires · Cambiar ciudad')
+test('the fallback notice says which city is shown and offers the location and the search', () => {
+  assert.deepEqual(fallbackNotice(FALLBACK_LOCATION, true), {
+    lead: 'Estás viendo Buenos Aires',
+    locate: 'Usar mi ubicación',
+    action: CHANGE_CITY_LABEL,
+  })
 })
 
 test('no fallback line with a saved city or without a location', () => {
@@ -279,7 +263,7 @@ test('no helper text names GFS, ECMWF or Open-Meteo', () => {
     QUAKE_SHORTCUT.label,
     QUAKE_SHORTCUT.hint,
     CHANGE_CITY_LABEL,
-    fallbackNotice(FALLBACK_LOCATION, true)?.text ?? '',
+    Object.values(fallbackNotice(FALLBACK_LOCATION, true) ?? {}).join(' '),
     describeNowSource({ source: 'openmeteo', station: null }),
     describeNowSource({ source: 'smn', station: null }),
     describeNowSource({ source: 'metar', station: null }),

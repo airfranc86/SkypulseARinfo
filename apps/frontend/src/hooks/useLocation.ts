@@ -2,7 +2,8 @@ import { useState, useCallback, useEffect, useRef } from 'react'
 import type { City } from '@/lib/cities-ar'
 import { AR_CITIES } from '@/lib/cities-ar'
 import { parseLocationSource, type LocationSource } from '@/lib/locationSource'
-import { isFallbackLocation, locationAfterGeoFailure } from '@/lib/landingNow'
+import { FALLBACK_LOCATION, isFallbackLocation } from '@/lib/landingNow'
+import { mayRefreshGps } from '@/lib/ubicacion'
 
 /** Returns the name of the nearest city within ~80 km, or 'Mi ubicación'. */
 function nearestCityLabel(lat: number, lon: number): string {
@@ -59,38 +60,42 @@ function saveLocation(loc: LocationState): void {
   }
 }
 
-export function useLocation() {
-  const stored = loadStoredLocation()
+/** The geolocation permission without asking for it; null when the browser does not say. */
+async function geoPermission(): Promise<PermissionState | null> {
+  try {
+    return (await navigator.permissions.query({ name: 'geolocation' })).state
+  } catch {
+    return null
+  }
+}
 
-  const [location, setLocation] = useState<LocationState | null>(stored)
-  const [locationResolved, setLocationResolved] = useState<boolean>(stored !== null)
+export function useLocation() {
+  const [location, setLocation] = useState<LocationState>(() => loadStoredLocation() ?? FALLBACK_LOCATION)
   const [geoLoading, setGeoLoading] = useState(false)
   const [geoError, setGeoError] = useState<string | null>(null)
-  const autoAttempted = useRef(false)
+  // Number of the latest choice: a GPS answer that arrives after the person picked a city is dropped.
+  const requestId = useRef(0)
 
   const selectCity = useCallback((city: City) => {
+    requestId.current += 1
     const loc: LocationState = { lat: city.lat, lon: city.lon, label: city.name, source: 'city' }
     setGeoError(null)
+    setGeoLoading(false)
     setLocation(loc)
-    setLocationResolved(true)
     saveLocation(loc)
   }, [])
 
-  const detectLocation = useCallback(() => {
+  const locate = useCallback((silent: boolean) => {
+    const id = ++requestId.current
     if (!navigator.geolocation) {
-      setGeoError('Tu navegador no soporta geolocalización.')
-      setLocation(prev => {
-        const fallback = locationAfterGeoFailure(prev)
-        saveLocation(fallback)
-        return fallback
-      })
-      setLocationResolved(true)
+      if (!silent) setGeoError('Tu navegador no soporta geolocalización.')
       return
     }
-    setGeoLoading(true)
+    if (!silent) setGeoLoading(true)
     setGeoError(null)
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if (requestId.current !== id) return
         // Round to 4 decimal places (~11m precision) to suppress GPS jitter
         const newLat = Math.round(pos.coords.latitude  * 10000) / 10000
         const newLon = Math.round(pos.coords.longitude * 10000) / 10000
@@ -99,7 +104,6 @@ export function useLocation() {
           // If already have a location within ~100m, keep the same object reference
           // so React bails out (no re-render) and TanStack Query sees no key change
           if (
-            prev &&
             prev.source === 'gps' &&
             Math.abs(prev.lat - newLat) < 0.001 &&
             Math.abs(prev.lon - newLon) < 0.001
@@ -115,39 +119,40 @@ export function useLocation() {
           saveLocation(loc)
           return loc
         })
-        setLocationResolved(true)
         setGeoLoading(false)
       },
       (err) => {
-        // Set user-visible error message based on error code
+        if (requestId.current !== id) return
+        setGeoLoading(false)
+        // The location on screen stays; a background refresh that fails is not the person's problem.
+        if (silent) return
         setGeoError(
           err.code === GeolocationPositionError.PERMISSION_DENIED
             ? 'Permiso de ubicación denegado. Buscá tu ciudad manualmente.'
             : 'No se pudo detectar la ubicación. Buscá tu ciudad.',
         )
-        // Fall back to stored location or Buenos Aires
-        setLocation(prev => {
-          const fallback = locationAfterGeoFailure(prev)
-          if (!prev) saveLocation(fallback)
-          return fallback
-        })
-        setLocationResolved(true)
-        setGeoLoading(false)
       },
       { timeout: 8000 },
     )
   }, [])
 
-  // Auto-detect location on mount. Once only.
-  useEffect(() => {
-    if (autoAttempted.current) return
-    autoAttempted.current = true
-    detectLocation()
-  }, [detectLocation])
+  /** Only from a tap: the browser may ask for the permission. */
+  const detectLocation = useCallback(() => locate(false), [locate])
 
-  // Additive: true only while the Buenos Aires fallback is on screen (no saved city, location denied
-  // or unavailable). The other routes ignore it.
+  // On opening, refresh only the location of whoever chose the GPS and already allowed it; never ask.
+  const initialSource = useRef(location.source)
+  useEffect(() => {
+    if (initialSource.current !== 'gps') return
+    const id = requestId.current
+    let mounted = true
+    void geoPermission().then((permission) => {
+      if (mounted && requestId.current === id && mayRefreshGps(initialSource.current, permission)) locate(true)
+    })
+    return () => { mounted = false }
+  }, [locate])
+
+  // True while the Buenos Aires default is on screen: nobody chose a city nor shared the location yet.
   const isFallback = isFallbackLocation(location)
 
-  return { location, locationResolved, isFallback, geoLoading, geoError, selectCity, detectLocation }
+  return { location, isFallback, geoLoading, geoError, selectCity, detectLocation }
 }

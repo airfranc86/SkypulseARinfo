@@ -13,17 +13,12 @@ import { buildVerdict, type VerdictLine } from './weatherVerdict.ts'
 
 // ── City and fallback ────────────────────────────────────────────────────────
 
-/** City used when the location is denied or unavailable and nothing was saved before. */
+/** City on screen until the person picks one or shares the location. */
 export const FALLBACK_LOCATION: LocationState = {
   lat: -34.6037,
   lon: -58.3816,
   label: 'Buenos Aires',
   source: 'fallback',
-}
-
-/** After a failed or denied geolocation: the saved location wins; without one, Buenos Aires. */
-export function locationAfterGeoFailure(prev: LocationState | null): LocationState {
-  return prev ?? FALLBACK_LOCATION
 }
 
 /**
@@ -35,21 +30,21 @@ export function isFallbackLocation(location: Pick<LocationState, 'source'> | nul
 }
 
 export const CHANGE_CITY_LABEL = 'Cambiar ciudad'
+export const USE_MY_LOCATION_LABEL = 'Usar mi ubicación'
 
 export interface FallbackNotice {
-  /** "Mostrando Buenos Aires" */
+  /** "Estás viendo Buenos Aires" */
   lead: string
+  /** Asks for the location (the only place, with the header button, where the browser may ask for it). */
+  locate: string
   /** The action that opens the city search. */
   action: string
-  /** Whole line, as read aloud. */
-  text: string
 }
 
 /** Line above the "now" when the city is the fallback; null with a saved city. */
 export function fallbackNotice(location: LocationState | null, isFallback: boolean): FallbackNotice | null {
   if (!location || !isFallback) return null
-  const lead = `Mostrando ${location.label}`
-  return { lead, action: CHANGE_CITY_LABEL, text: `${lead} · ${CHANGE_CITY_LABEL}` }
+  return { lead: `Estás viendo ${location.label}`, locate: USE_MY_LOCATION_LABEL, action: CHANGE_CITY_LABEL }
 }
 
 // ── State shown ──────────────────────────────────────────────────────────────
