@@ -99,9 +99,10 @@ def test_la_serie_horaria_trae_el_uv_y_la_mezcla_con_ecmwf_lo_conserva() -> None
     assert mezclada.uv_indexes == [8.55, None] and mezclada.uv_indexes is not serie.uv_indexes
 
 
-def test_la_franja_lleva_el_uv_mas_alto_de_sus_tres_horas() -> None:
-    franja = next(s for s in three_hour_slots(make_hourly(24, uv_indexes={13: 9.0, 15: 6.0})) if s.hour_label == "15:00")
-    assert franja.uv_index == 9.0
+def test_la_franja_lleva_el_uv_de_su_hora_como_la_temperatura() -> None:
+    """Con el máximo de las 3 h, las 18:00 cargaban con el UV de las 16:00 y se desaconsejaba salir al atardecer."""
+    franja = next(s for s in three_hour_slots(make_hourly(24, uv_indexes={16: 9.0, 18: 4.0})) if s.hour_label == "18:00")
+    assert franja.uv_index == 4.0
 
 
 def test_la_tira_de_deporte_baja_en_las_horas_de_uv_muy_alto() -> None:
