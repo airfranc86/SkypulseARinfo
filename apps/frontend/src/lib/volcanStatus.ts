@@ -44,11 +44,12 @@ export function activeVolcanAlerts<T extends Pick<Volcan, 'alert_level'>>(volcan
 }
 
 export interface VolcanDataNotice {
+  title: string
   text: string
   href: string
 }
 
-const NOTICE_TAIL = 'por ahora. Consultá el sitio de SEGEMAR.'
+const NO_ANSWER_TITLE = 'El observatorio no está respondiendo'
 
 /** Aviso de datos faltantes, o null si la respuesta está completa (o todavía no llegó). */
 export function volcanDataNotice(
@@ -58,11 +59,19 @@ export function volcanDataNotice(
   const missing = data.volcanes.filter(v => !hasVolcanData(v)).length
   if (missing === 0 && data.available !== false) return null
 
-  const allMissing = missing === 0 || missing === data.volcanes.length
-  const text = allMissing
-    ? `Sin datos de los volcanes ${NOTICE_TAIL}`
-    : `Sin datos de ${missing} ${missing === 1 ? 'volcán' : 'volcanes'} ${NOTICE_TAIL}`
-  return { text, href: VOLCAN_SOURCE_URL }
+  const href = VOLCAN_SOURCE_URL
+  // Niveles presentes pero sin verificar: el backend respondió con lo último que tenía.
+  if (missing === 0) {
+    return { title: NO_ANSWER_TITLE, text: 'Los niveles que ves son los últimos que recibimos y pueden haber cambiado.', href }
+  }
+  if (missing === data.volcanes.length) {
+    const text = 'No sabemos el nivel de alerta de ningún volcán. Esto no significa que no haya actividad. '
+      + 'El sitio del OAVV-SEGEMAR puede estar caído.'
+    return { title: NO_ANSWER_TITLE, text, href }
+  }
+  return missing === 1
+    ? { title: 'Falta el dato de 1 volcán', text: 'El observatorio no respondió por ese volcán. Eso no significa que no tenga actividad.', href }
+    : { title: `Faltan los datos de ${missing} volcanes`, text: 'El observatorio no respondió por esos volcanes. Eso no significa que no tengan actividad.', href }
 }
 
 const NAV_COLOR_NARANJA = '#e05545'

@@ -127,11 +127,12 @@ function ActiveAlertBanner({ volcanes }: { volcanes: Volcan[] }) {
 function MissingDataNotice({ notice }: { notice: VolcanDataNotice }) {
   return (
     <div
-      className="rounded-xl px-4 py-2 mb-6 flex flex-wrap items-center gap-x-3 text-sm"
+      className="rounded-xl px-4 pt-3 pb-1 mb-6 text-sm"
       role="status"
       style={{ border: '1px solid rgba(240,160,48,0.3)', background: 'rgba(240,160,48,0.06)', color: 'var(--color-muted-foreground)' }}
     >
-      <span className="py-1.5">{notice.text}</span>
+      <p className="font-semibold mb-1" style={{ color: 'var(--color-foreground)' }}>{notice.title}</p>
+      <p>{notice.text}</p>
       <a
         href={notice.href}
         target="_blank"
@@ -139,7 +140,7 @@ function MissingDataNotice({ notice }: { notice: VolcanDataNotice }) {
         className="inline-flex items-center min-h-11 font-medium"
         style={{ color: '#f0a030' }}
       >
-        Ir a SEGEMAR →
+        Probar el sitio de SEGEMAR →
       </a>
     </div>
   )
