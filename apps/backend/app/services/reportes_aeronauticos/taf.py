@@ -9,6 +9,7 @@ Lifetimes:
 
 - an entry lives 60 min (`SingleFlightCache`); when a refresh fails or is refused the last good one is served
   for at most three hours counted from the fetch (the TAF validity travels in the entry);
+- the last good entry is also kept in Redis with the same 3 h limit, so it survives a restart;
 - a failure lives 60 s, so a down AWC is neither hit nor waited on by every request;
 - "AWC answered but the station has no TAF" lives 300 s in its own small cache (`_no_taf_cache`): `/api/taf`
   accepts any 4-character code, and repeating one without a TAF must not go out to AWC again.
@@ -23,6 +24,8 @@ from cachetools import TTLCache
 
 from app.core.cache import FetchRefused, SingleFlightCache
 from app.core.config import settings
+from app.core.dataclass_codec import DataclassCodec
+from app.core.persistent_cache import RedisLastGoodStore
 from app.services.reportes_aeronauticos.aeropuertos import nearest_airport
 from app.services.reportes_aeronauticos.awc import AwcError, get_source
 from app.services.visibilidad import awc_visibility_m
@@ -40,6 +43,10 @@ _NO_TAF_TTL_SECONDS = 300
 _STALE_TTL_SECONDS = 10800
 _MAX_STATIONS = 64
 
+# Copy of the last good TAF in Redis: a restart or a quiet spell does not leave the first request waiting for AWC.
+# Same maximum age as the copy in memory (3 h from the fetch). The entry is raw JSON, so no dataclass is registered.
+_taf_store = RedisLastGoodStore(name="awc_taf", codec=DataclassCodec(), ttl_seconds=_STALE_TTL_SECONDS)
+
 _taf_cache: SingleFlightCache[dict] = SingleFlightCache(
     maxsize=_MAX_STATIONS,
     ttl=_FRESH_TTL_SECONDS,
@@ -49,6 +56,8 @@ _taf_cache: SingleFlightCache[dict] = SingleFlightCache(
     stale_ttl=_STALE_TTL_SECONDS,
     # Vencida la hora se responde al instante con esta copia y se refresca detrás (supuesto: hasta 3 h).
     swr_ttl=_STALE_TTL_SECONDS,
+    persistence=_taf_store,
+    persistence_timeout=3.0,   # above the store's own limit (2 s), which is the one that logs the delay
     name="awc_taf",
 )
 # Stations AWC answered for with no usable TAF. A separate store: it lives 5 min, not an hour, and it is not a failure.
@@ -63,6 +72,7 @@ _FOG_WX_CODES: frozenset[str] = frozenset({"FG", "MIFG", "BCFG", "FZFG", "BR"})
 def clear_taf_cache() -> None:
     _taf_cache.clear()
     _no_taf_cache.clear()
+    _taf_store.reset()
 
 
 @dataclass(frozen=True)
