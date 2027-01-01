@@ -68,30 +68,33 @@ test('volcanDataNotice: sin aviso cuando la fuente está completa o todavía no 
   assert.equal(volcanDataNotice(response(['verde', 'rojo'])), null)
 })
 
-test('volcanDataNotice: todos sin dato → aviso general con enlace a SEGEMAR', () => {
+test('volcanDataNotice: todos sin dato → dice que el observatorio no responde y que no es "sin actividad"', () => {
   const notice = volcanDataNotice(response(['sin_datos', 'sin_datos', 'sin_datos']))
   assert.ok(notice)
-  assert.equal(notice.text, 'Sin datos de los volcanes por ahora. Consultá el sitio de SEGEMAR.')
+  assert.equal(notice.title, 'El observatorio no está respondiendo')
+  assert.equal(
+    notice.text,
+    'No sabemos el nivel de alerta de ningún volcán. Esto no significa que no haya actividad. '
+      + 'El sitio del OAVV-SEGEMAR puede estar caído.',
+  )
   assert.equal(notice.href, VOLCAN_SOURCE_URL)
   assert.equal(VOLCAN_SOURCE_URL, 'https://oavv.segemar.gob.ar/monitoreo-volcanico/')
 })
 
 test('volcanDataNotice: fallo parcial → cuenta cuántos faltan, en singular o plural', () => {
-  assert.equal(
-    volcanDataNotice(response(['verde', 'sin_datos', 'verde']))?.text,
-    'Sin datos de 1 volcán por ahora. Consultá el sitio de SEGEMAR.',
-  )
-  assert.equal(
-    volcanDataNotice(response(['sin_datos', 'rojo', 'sin_datos']))?.text,
-    'Sin datos de 2 volcanes por ahora. Consultá el sitio de SEGEMAR.',
-  )
+  const one = volcanDataNotice(response(['verde', 'sin_datos', 'verde']))
+  assert.equal(one?.title, 'Falta el dato de 1 volcán')
+  assert.equal(one?.text, 'El observatorio no respondió por ese volcán. Eso no significa que no tenga actividad.')
+
+  const two = volcanDataNotice(response(['sin_datos', 'rojo', 'sin_datos']))
+  assert.equal(two?.title, 'Faltan los datos de 2 volcanes')
+  assert.equal(two?.text, 'El observatorio no respondió por esos volcanes. Eso no significa que no tengan actividad.')
 })
 
-test('volcanDataNotice: available=false sin volcanes marcados igual avisa', () => {
-  assert.equal(
-    volcanDataNotice(response(['verde'], false))?.text,
-    'Sin datos de los volcanes por ahora. Consultá el sitio de SEGEMAR.',
-  )
+test('volcanDataNotice: niveles presentes pero available=false → avisa que pueden estar desactualizados', () => {
+  const notice = volcanDataNotice(response(['verde'], false))
+  assert.equal(notice?.title, 'El observatorio no está respondiendo')
+  assert.equal(notice?.text, 'Los niveles que ves son los últimos que recibimos y pueden haber cambiado.')
 })
 
 test('volcanDataNotice: una respuesta vieja sin "available" y con todo verde no avisa', () => {
