@@ -1,7 +1,7 @@
 """Tests para compute_moon_phase — verificación contra fechas conocidas."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -224,3 +224,81 @@ def test_polar_coordinates_no_crash():
     now = datetime(2024, 1, 25, 12, 0, 0, tzinfo=timezone.utc)
     result = compute_moon_position(now, lat=-89.9, lon=0.0)
     assert isinstance(result, MoonPositionInfo)
+
+
+# ---------------------------------------------------------------------------
+# compute_moon_position() — horas contra el Observatorio Naval de EE. UU.
+# https://aa.usno.navy.mil/api/rstt/oneday (coords=-34.60,-58.40, tz=-3)
+# ---------------------------------------------------------------------------
+
+ART = timezone(timedelta(hours=-3))
+
+
+def _at(day: int, hour: int, minute: int = 0) -> datetime:
+    """Un momento de enero de 2027 en hora local argentina."""
+    return datetime(2027, 1, day, hour, minute, tzinfo=ART)
+
+
+def _position(moment: datetime) -> MoonPositionInfo:
+    return compute_moon_position(moment, BUENOS_AIRES_LAT, BUENOS_AIRES_LON)
+
+
+def _minutes(label: str) -> int:
+    hours, minutes = label.split(":")
+    return int(hours) * 60 + int(minutes)
+
+
+@pytest.mark.parametrize(
+    "day, rise, moonset",
+    [
+        (1, "01:02", "14:59"),
+        (8, "06:17", "20:58"),
+        (15, "13:10", None),  # ese día la luna no se pone
+        (22, "20:29", "05:53"),
+    ],
+)
+def test_rise_and_set_match_the_observatory(day, rise, moonset):
+    result = _position(_at(day, 12))
+
+    for label, expected in ((result.moonrise_label, rise), (result.moonset_label, moonset)):
+        if expected is None:
+            assert label is None
+        else:
+            assert abs(_minutes(label) - _minutes(expected)) <= 2
+
+
+def test_times_do_not_change_with_the_hour_asked():
+    results = [_position(_at(1, hour)) for hour in (0, 6, 12, 18, 23)]
+
+    assert len({(r.moonrise_label, r.moonset_label) for r in results}) == 1
+
+
+# Subió a las 01:03 y se pone a las 14:59.
+@pytest.mark.parametrize("hour, minute, expected", [(1, 15, 0.01), (8, 0, 0.50), (14, 45, 0.98)])
+def test_position_follows_the_current_pass(hour, minute, expected):
+    result = _position(_at(1, hour, minute))
+
+    assert result.is_above_horizon
+    assert result.position_pct == pytest.approx(expected, abs=0.02)
+
+
+def test_no_position_once_the_moon_has_set():
+    result = _position(_at(1, 15, 30))
+
+    assert result.is_above_horizon is False
+    assert result.position_pct is None
+
+
+def test_position_of_a_pass_that_crosses_midnight():
+    late = _position(_at(22, 23))
+    early = _position(_at(23, 2))
+
+    assert late.is_above_horizon and early.is_above_horizon
+    assert 0.0 < late.position_pct < early.position_pct < 1.0
+
+
+def test_moon_that_never_crosses_the_horizon_has_no_times():
+    # En el polo la luna pasa días enteros arriba o abajo.
+    result = compute_moon_position(_at(1, 12), lat=-89.9, lon=0.0)
+
+    assert (result.moonrise_label, result.moonset_label, result.position_pct) == (None, None, None)

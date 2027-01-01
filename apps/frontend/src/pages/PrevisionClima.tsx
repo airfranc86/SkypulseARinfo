@@ -13,8 +13,7 @@ import { WeatherHero } from '@/components/clima/WeatherHero'
 import { SmnAlertasBlock } from '@/components/clima/SmnAlertasBlock'
 import { SmnFallbackLink } from '@/components/clima/SmnFallbackLink'
 import { DayArc } from '@/components/clima/DayArc'
-import { Forecast7d, ForecastModelPanel } from '@/components/clima/Forecast7d'
-import type { ForecastModel } from '@/components/clima/Forecast7d'
+import { Forecast7d } from '@/components/clima/Forecast7d'
 import { ErrorMessage } from '@/components/ui/ErrorMessage'
 import type { DailyEntry, SmnAlerta, WeatherDashboardResponse } from '@/lib/api'
 
@@ -30,8 +29,7 @@ function dashboardErrorMessage(error: Error): string {
 }
 
 export function PrevisionClima({ location }: Props) {
-  const [forecastModel, setForecastModel] = useState<ForecastModel>('consensus')
-  const { data, isLoading, isFetching, isPlaceholderData, error, refetch, failureCount, failureReason } = useWeatherDashboard(location?.lat ?? null, location?.lon ?? null, forecastModel)
+  const { data, isLoading, isFetching, error, refetch, failureCount, failureReason } = useWeatherDashboard(location?.lat ?? null, location?.lon ?? null)
   const avisos = useAvisosView(location)
 
   // El día abierto en "Día a día" (sus horas a la vista). Uno a la vez: abrir otro cierra el anterior.
@@ -71,11 +69,8 @@ export function PrevisionClima({ location }: Props) {
           data={data}
           view={view}
           severity={avisos.severity}
-          refreshing={isPlaceholderData}
           openDate={openDate}
           onToggleDay={toggleDay}
-          forecastModel={forecastModel}
-          onModelChange={setForecastModel}
         />
       )}
 
@@ -183,16 +178,13 @@ interface ForecastBodyProps {
   data: WeatherDashboardResponse
   view: DashboardView
   severity: CriticalLevel | null
-  refreshing: boolean
   openDate: string | null
   onToggleDay: (date: string) => void
-  forecastModel: ForecastModel
-  onModelChange: (model: ForecastModel) => void
 }
 
 /** Orden: "ahora" (el héroe) y después "Día a día", una sola lista de 7 días con las horas de
- *  cada día adentro. Sol, luna y el selector de modelo van plegados al final: pocos los buscan. */
-function ForecastBody({ data, view, severity, refreshing, openDate, onToggleDay, forecastModel, onModelChange }: ForecastBodyProps) {
+ *  cada día adentro. Sol y luna van plegados al final: pocos los buscan. */
+function ForecastBody({ data, view, severity, openDate, onToggleDay }: ForecastBodyProps) {
   return (
     <FadeContent>
       <div className="space-y-4">
@@ -215,7 +207,6 @@ function ForecastBody({ data, view, severity, refreshing, openDate, onToggleDay,
         {/* Día a día: los 7 días en una lista; tocar un día abre sus horas debajo */}
         <Forecast7d
           days={data.forecast_7d}
-          refreshing={refreshing}
           rainWindows={view.rainWindows}
           gusts={view.gusts}
           forecastModels={data.forecast_models}
@@ -226,18 +217,14 @@ function ForecastBody({ data, view, severity, refreshing, openDate, onToggleDay,
           sourceLine={forecastSourceLine(formatClock(forecastUpdatedIso(data)))}
         />
 
-        <MoreDetail data={data} forecastModel={forecastModel} onModelChange={onModelChange} />
+        <MoreDetail data={data} />
       </div>
     </FadeContent>
   )
 }
 
-/** Lo que pocos necesitan, plegado: sol y luna, y el selector de modelo. */
-function MoreDetail({ data, forecastModel, onModelChange }: {
-  data: WeatherDashboardResponse
-  forecastModel: ForecastModel
-  onModelChange: (model: ForecastModel) => void
-}) {
+/** Lo que pocos necesitan, plegado: sol y luna. */
+function MoreDetail({ data }: { data: WeatherDashboardResponse }) {
   return (
     <details
       className="group rounded-2xl overflow-hidden"
@@ -247,7 +234,7 @@ function MoreDetail({ data, forecastModel, onModelChange }: {
         className="px-5 min-h-[44px] flex items-center justify-between gap-3 cursor-pointer select-none text-sm font-medium list-none [&::-webkit-details-marker]:hidden"
         style={{ color: 'var(--color-foreground)' }}
       >
-        Más detalle: sol, luna y modelos
+        Más detalle: sol y luna
         <ChevronDown
           size={16}
           aria-hidden="true"
@@ -255,13 +242,8 @@ function MoreDetail({ data, forecastModel, onModelChange }: {
           style={{ color: 'var(--color-muted-foreground)' }}
         />
       </summary>
-      <div className="px-5 pb-5 pt-1 space-y-5">
-        <DayArc
-          dayArc={data.day_arc}
-          moonPhase={data.moon_phase}
-          snowLevelM={data.snow_level_m}
-        />
-        <ForecastModelPanel selectedModel={forecastModel} onModelChange={onModelChange} />
+      <div className="px-5 pb-5 pt-1">
+        <DayArc dayArc={data.day_arc} moonPhase={data.moon_phase} />
       </div>
     </details>
   )

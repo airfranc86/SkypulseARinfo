@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from math import acos, asin, cos, degrees, pi, radians, sin
 
 
@@ -91,6 +91,8 @@ def _moon_ra_dec(jd: float) -> tuple[float, float]:
 
     # Longitud media de la Luna
     Lp = 218.3164477 + 481267.88123421 * T
+    # Elongación media (Luna − Sol)
+    D = 297.8501921 + 445267.1114034 * T
     # Anomalía media de la Luna
     M = 134.9633964 + 477198.8675055 * T
     # Argumento de latitud de la Luna
@@ -101,17 +103,20 @@ def _moon_ra_dec(jd: float) -> tuple[float, float]:
     # Longitud eclíptica (correcciones principales)
     lam = (Lp
            + 6.289 * sin(radians(M))
-           - 1.274 * sin(radians(2 * F - M))
-           + 0.658 * sin(radians(2 * F))
-           - 0.214 * sin(radians(2 * M))
-           - 0.186 * sin(radians(Ms))
-           - 0.114 * sin(radians(2 * F))
-           + 0.059 * sin(radians(2 * F - 2 * Ms))
+           + 1.274 * sin(radians(2 * D - M))   # evección
+           + 0.658 * sin(radians(2 * D))       # variación
+           + 0.214 * sin(radians(2 * M))
+           - 0.186 * sin(radians(Ms))          # ecuación anual
+           - 0.114 * sin(radians(2 * F))       # reducción a la eclíptica
            )
     lam = lam % 360
 
     # Latitud eclíptica
-    beta = 5.128 * sin(radians(F))
+    beta = (5.128 * sin(radians(F))
+            + 0.281 * sin(radians(M + F))
+            + 0.278 * sin(radians(M - F))
+            + 0.173 * sin(radians(2 * D - F))
+            )
 
     # Oblicuidad de la eclíptica
     eps = 23.4393 - 0.0000004 * T
@@ -141,79 +146,77 @@ def _gmst(jd: float) -> float:
     return (gmst % 360) / 15.0  # en horas
 
 
+# Altura del centro de la Luna al salir o ponerse: paralaje menos refracción y semidiámetro.
+_MOON_HORIZON_DEG = 0.125
+_AR_TZ = timezone(timedelta(hours=-3))
+# Con pasos de 10 minutos, interpolar entre dos muestras deja un error menor a 1 minuto.
+_SCAN_STEP = timedelta(minutes=10)
+
+
+def _moon_height(moment: datetime, lat: float, lon: float) -> float:
+    """Grados de la Luna sobre el horizonte de salida y puesta (negativo: está abajo)."""
+    jd = _jd(moment.astimezone(timezone.utc))
+    ra, dec = _moon_ra_dec(jd)
+    hour_angle = radians((((_gmst(jd) + lon / 15.0) % 24) - ra) * 15)
+    lat_r, dec_r = radians(lat), radians(dec)
+    altitude = asin(sin(lat_r) * sin(dec_r) + cos(lat_r) * cos(dec_r) * cos(hour_angle))
+    return degrees(altitude) - _MOON_HORIZON_DEG
+
+
+def _horizon_crossings(
+    start: datetime, end: datetime, lat: float, lon: float
+) -> list[tuple[datetime, bool]]:
+    """Momentos entre start y end en que la Luna sale (True) o se pone (False)."""
+    crossings: list[tuple[datetime, bool]] = []
+    moment, height = start, _moon_height(start, lat, lon)
+    while moment < end:
+        next_moment = moment + _SCAN_STEP
+        next_height = _moon_height(next_moment, lat, lon)
+        if (next_height > 0) != (height > 0):
+            fraction = height / (height - next_height)
+            crossings.append((moment + fraction * _SCAN_STEP, next_height > 0))
+        moment, height = next_moment, next_height
+    return crossings
+
+
+def _label(moment: datetime | None) -> str | None:
+    """Hora local argentina "HH:MM", redondeada al minuto."""
+    if moment is None:
+        return None
+    return (moment + timedelta(seconds=30)).astimezone(_AR_TZ).strftime("%H:%M")
+
+
 def compute_moon_position(now_utc: datetime, lat: float, lon: float) -> MoonPositionInfo:
     """
     Calcula posición de la Luna para la ubicación y momento dados.
-    Retorna posición en arco (análogo a current_position_pct del sol),
-    horas de salida/puesta en hora local Argentina, y si está sobre el horizonte.
+
+    moonrise_label y moonset_label son la salida y la puesta del día local argentino
+    (None si ese día no ocurre). position_pct es el avance del paso actual sobre el
+    horizonte, que puede haber empezado el día anterior (None si está abajo).
     """
     if now_utc.tzinfo is None:
         now_utc = now_utc.replace(tzinfo=timezone.utc)
 
-    jd_now = _jd(now_utc)
-    ra, dec = _moon_ra_dec(jd_now)
+    day_start = now_utc.astimezone(_AR_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
+    day_end = day_start + timedelta(days=1)
+    # Un día de margen a cada lado contiene el paso actual en latitudes argentinas.
+    crossings = _horizon_crossings(day_start - timedelta(days=1), day_end + timedelta(days=1), lat, lon)
 
-    gmst = _gmst(jd_now)
-    lst = (gmst + lon / 15.0) % 24  # Local Sidereal Time en horas
-    H = (lst - ra) * 15             # Hour angle en grados
+    today = [(t, rising) for t, rising in crossings if day_start <= t < day_end]
+    rise = next((t for t, rising in today if rising), None)
+    moonset = next((t for t, rising in today if not rising), None)
 
-    # Altitud actual
-    lat_r = radians(lat)
-    dec_r = radians(dec)
-    H_r = radians(H)
-    alt = degrees(asin(sin(lat_r) * sin(dec_r) + cos(lat_r) * cos(dec_r) * cos(H_r)))
-    is_above = alt > -0.833  # umbral estándar de rise/set
+    before = [crossing for crossing in crossings if crossing[0] <= now_utc]
+    after = [crossing for crossing in crossings if crossing[0] > now_utc]
+    is_above = before[-1][1] if before else _moon_height(now_utc, lat, lon) > 0
 
-    # Calcular hora de salida y puesta
-    denom = cos(lat_r) * cos(dec_r)
-    if denom == 0:
-        return MoonPositionInfo(
-            position_pct=None,
-            moonrise_label=None,
-            moonset_label=None,
-            is_above_horizon=is_above,
-        )
-
-    cos_h0 = (sin(radians(-0.833)) - sin(lat_r) * sin(dec_r)) / denom
-    if abs(cos_h0) > 1:
-        # Luna siempre sobre o siempre bajo el horizonte
-        return MoonPositionInfo(
-            position_pct=None,
-            moonrise_label=None,
-            moonset_label=None,
-            is_above_horizon=bool(cos_h0 < -1),
-        )
-
-    H0 = degrees(acos(cos_h0))  # semi-arco en grados
-
-    # Tiempo de tránsito (luna en el meridiano) en UT
-    transit_ut = (ra - lon / 15.0 - gmst + 24) % 24  # horas UT
-    rise_ut = (transit_ut - H0 / 15.0) % 24
-    set_ut = (transit_ut + H0 / 15.0) % 24
-
-    # Convertir a hora Argentina (UTC-3)
-    AR_OFFSET = -3
-    rise_ar = (rise_ut + AR_OFFSET) % 24
-    set_ar = (set_ut + AR_OFFSET) % 24
-
-    def _fmt(h: float) -> str:
-        hh = int(h)
-        mm = int((h - hh) * 60)
-        return f"{hh:02d}:{mm:02d}"
-
-    moonrise_label = _fmt(rise_ar)
-    moonset_label = _fmt(set_ar)
-
-    # position_pct análogo al sol: 0=moonrise, 1=moonset
-    duration_h = (set_ut - rise_ut) % 24
-    if duration_h <= 0:
-        duration_h += 24
-    elapsed_h = (now_utc.hour + now_utc.minute / 60 + now_utc.second / 3600 - rise_ut) % 24
-    position_pct = max(0.0, min(1.0, elapsed_h / duration_h)) if is_above else None
+    position_pct = None
+    if is_above and before and after:
+        position_pct = (now_utc - before[-1][0]) / (after[0][0] - before[-1][0])
 
     return MoonPositionInfo(
         position_pct=position_pct,
-        moonrise_label=moonrise_label,
-        moonset_label=moonset_label,
+        moonrise_label=_label(rise),
+        moonset_label=_label(moonset),
         is_above_horizon=is_above,
     )

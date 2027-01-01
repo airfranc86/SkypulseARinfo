@@ -52,9 +52,8 @@ test('no source uses commercial wording', () => {
   assert.doesNotMatch(text, /perk|premium|precio|suscripci|plan pago|\$\s?\d/i)
 })
 
-test('the consensus sentence matches the one in the "Más detalle" panel of Previsión', () => {
-  const sentence =
-    'El consenso toma la temperatura del promedio de GFS y ECMWF; la lluvia, el viento y el ícono siguen a ECMWF.'
-  assert.ok(byId('consenso').summary.includes(sentence))
-  assert.ok(read('../src/components/clima/Forecast7d.tsx').includes(sentence))
+test('the consensus section explains the blend without pointing to a model selector', () => {
+  const { summary } = byId('consenso')
+  assert.ok(summary.includes('El consenso toma la temperatura del promedio de GFS y ECMWF; la lluvia, el viento y el ícono siguen a ECMWF.'))
+  assert.doesNotMatch(summary, /Más detalle|cada modelo por separado/)
 })

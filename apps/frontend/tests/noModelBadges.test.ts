@@ -55,9 +55,12 @@ test('/datos is a lazy route of the app', () => {
   assert.ok(app.includes('path={DATA_PAGE_PATH}'))
 })
 
-test('the "Más detalle" model panel keeps its model selector and links to the data page', () => {
+test('Previsión offers no model panel or selector', () => {
   const forecast = read('../src/components/clima/Forecast7d.tsx')
-  assert.ok(forecast.includes('Segmented'))
-  assert.ok(forecast.includes('Más sobre de dónde salen los datos'))
-  assert.ok(forecast.includes('DATA_PAGE_PATH'))
+  const page = read('../src/pages/PrevisionClima.tsx')
+  for (const removed of ['ForecastModelPanel', 'Segmented', 'Consenso Modelos', 'Más sobre de dónde salen los datos']) {
+    assert.ok(!forecast.includes(removed), `still has: ${removed}`)
+  }
+  assert.ok(!page.includes('setForecastModel'), 'the page still holds a chosen model')
+  assert.ok(page.includes('Más detalle: sol y luna'))
 })

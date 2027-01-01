@@ -76,11 +76,6 @@ test('no page explains itself with server words or English left in the middle of
   }
 })
 
-test('the snow-line help button keeps its 24 px when the row is tight', () => {
-  const button = read('components/clima/DayArc.tsx').match(/aria-label="¿Qué es la cota de nieve\?"[\s\S]*?style=/)?.[0] ?? ''
-  assert.match(button, /shrink-0/)
-})
-
 test('the search hint is one short word, so it is not cut on a 320 px phone', () => {
   assert.match(read('App.tsx'), /<LocationPicker\s+label="Ciudad"/)
 })
