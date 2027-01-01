@@ -64,15 +64,19 @@ def _now() -> float:
     return time.monotonic()
 
 
-def _cache_ttu(_key: str, response: VolcanesResponse, now: float) -> float:
-    """Vencimiento por entrada: TTL corto si hubo fallos, normal si está completo.
+# Espera hasta volver a consultar cuando no responde ninguna descarga: crece con cada intento fallido seguido
+# para no repetir diez pedidos colgados en cada corrida de la precarga. VALORES SUPUESTOS.
+OUTAGE_RETRY_SECONDS: Final = (PARTIAL_CACHE_TTL_SECONDS, 300, 600, 900)
+
+
+def _cache_ttu(_key: str, _response: VolcanesResponse, now: float) -> float:
+    """Vencimiento por entrada: el plazo que ``_refresh`` fijó en ``_next_ttl`` antes de guardar.
 
     ``TTLCache`` solo admite un TTL fijo para toda la caché; ``TLRUCache`` (del
     mismo paquete cachetools) calcula el vencimiento de cada entrada con esta
     función, así que la caché sigue siendo una sola y con el mismo lock.
     """
-    ttl = settings.cache_ttl_volcanes_seconds if response.available else PARTIAL_CACHE_TTL_SECONDS
-    return now + ttl
+    return now + _next_ttl
 
 
 _cache_lock = asyncio.Lock()
@@ -89,11 +93,21 @@ _last: tuple[VolcanesResponse, float] | None = None   # (respuesta, cuándo se t
 _refresh_task: asyncio.Task | None = None
 # Cuándo vence la entrada guardada (reloj de `_now`): solo lo mira la precarga.
 _expires_at = 0.0
+_next_ttl = 0.0
+# Última lectura en la que se descargaron e interpretaron todos: de acá salen los niveles de los que fallen.
+_complete: tuple[VolcanesResponse, float] | None = None
+_failed_ids: frozenset[int] = frozenset()     # descargas fallidas de la última consulta
+_outages = 0                                  # consultas seguidas sin ninguna respuesta
+_retry_at = 0.0                               # antes de este momento la precarga no insiste
 
 
 def reset_cache() -> None:
     """Olvida todo lo leído (tests)."""
-    global _last, _refresh_task, _cache_lock, _expires_at
+    global _last, _refresh_task, _cache_lock, _expires_at, _complete, _failed_ids, _outages, _retry_at
+    _complete = None
+    _failed_ids = frozenset()
+    _outages = 0
+    _retry_at = 0.0
     _volcanes_cache.clear()
     _last = None
     _refresh_task = None
@@ -191,14 +205,18 @@ def _volcan(entry: dict, alert_level: AlertLevel) -> Volcan:
 
 async def _fetch_all_volcanes() -> list[Volcan]:
     """Fetchea y analiza el nivel de alerta de todos los volcanes en paralelo."""
+    global _failed_ids
     client = get_client()
     tasks = [_fetch_alert_image(client, v["id"]) for v in _CATALOG]
     results = await asyncio.gather(*tasks, return_exceptions=True)
 
+    _failed_ids = frozenset(v["id"] for v, r in zip(_CATALOG, results) if isinstance(r, Exception))
+
     volcanes: list[Volcan] = []
     for entry, result in zip(_CATALOG, results):
         if isinstance(result, Exception):
-            logger.warning("OAVV: error fetching id=%s: %s", entry["id"], result)
+            # El nombre de la clase va aparte: los timeouts de httpx no traen mensaje.
+            logger.warning("OAVV: error fetching id=%s: %s %s", entry["id"], type(result).__name__, result)
             alert_level: AlertLevel = "sin_datos"   # sin imagen no hay nivel: nunca "verde"
         else:
             alert_level = _detect_alert_level(result)
@@ -253,14 +271,37 @@ async def get_volcanes() -> VolcanesResponse:
     return await _refresh()
 
 
+def _saved_complete() -> tuple[VolcanesResponse, float] | None:
+    """La última lectura completa, mientras no supere la antigüedad máxima."""
+    if _complete is not None and _now() - _complete[1] <= SWR_MAX_AGE_SECONDS:
+        return _complete
+    return None
+
+
 async def _refresh() -> VolcanesResponse:
-    global _last, _expires_at
+    global _last, _expires_at, _next_ttl, _complete, _outages, _retry_at
     horizonte = horizonte_de_refresco()
     async with _cache_lock:
         cached = _volcanes_cache.get(_CACHE_KEY)
-        if cached is not None and (horizonte is None or _expires_at - _now() >= horizonte):
+        if cached is not None and (horizonte is None or _now() < _retry_at or _expires_at - _now() >= horizonte):
             return cached
         volcanes = await _fetch_all_volcanes()
+
+        outage_wait = 0
+        if len(_failed_ids) == len(_CATALOG):
+            outage_wait = OUTAGE_RETRY_SECONDS[min(_outages, len(OUTAGE_RETRY_SECONDS) - 1)]
+            _outages += 1
+        else:
+            _outages = 0
+        _retry_at = _now() + outage_wait
+
+        # Una descarga fallida toma el nivel de la copia. Una imagen que llegó y no se entiende, no:
+        # podría ser un cambio de nivel y queda en "sin_datos".
+        saved = _saved_complete() if _failed_ids else None
+        if saved is not None:
+            previous = {v.id: v for v in saved[0].volcanes}
+            volcanes = [previous[v.id] if v.id in _failed_ids else v for v in volcanes]
+
         with_data = [v for v in volcanes if v.alert_level != "sin_datos"]
         has_active = any(v.alert_level in ("naranja", "rojo") for v in with_data)
         response = VolcanesResponse(
@@ -272,9 +313,19 @@ async def _refresh() -> VolcanesResponse:
         # Una renovación anticipada que sale a medias no pisa una copia completa todavía vigente.
         if cached is not None and cached.available and not response.available:
             return cached
+
+        # Con niveles tomados de la copia, la antigüedad de la respuesta es la de la copia.
+        fetched_at = _now() if saved is None else saved[1]
+        if saved is None and response.available:
+            _complete = (response, fetched_at)
+            _next_ttl = settings.cache_ttl_volcanes_seconds
+        else:
+            _next_ttl = outage_wait or PARTIAL_CACHE_TTL_SECONDS
+            if saved is not None:
+                _next_ttl = min(_next_ttl, fetched_at + SWR_MAX_AGE_SECONDS - _now())
         _volcanes_cache[_CACHE_KEY] = response
-        _expires_at = _cache_ttu(_CACHE_KEY, response, _now())
-        _last = (response, _now())
+        _expires_at = _now() + _next_ttl
+        _last = (response, fetched_at)
         return response
 
 
@@ -282,8 +333,9 @@ def peek_volcanes() -> VolcanesResponse:
     """What to answer while OAVV is slow: the last response, or the catalog with no data.
 
     Always ``available=False``: the levels were not verified for this request.
+    A response older than the maximum age is not repeated.
     """
-    if _last is not None:
+    if _last is not None and _now() - _last[1] <= SWR_MAX_AGE_SECONDS:
         return _last[0].model_copy(update={"available": False})
     volcanes = [_volcan(entry, "sin_datos") for entry in _CATALOG]
     return VolcanesResponse(total=0, has_active_alert=False, volcanes=volcanes, available=False)
